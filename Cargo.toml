@@ -1,0 +1,16 @@
+[package]
+name = "redoubt"
+version = "0.1.0"
+edition = "2021"
+description = "A 2-D first-person cockpit fighter: command a MiG-15 over the Arctic."
+
+[dependencies]
+macroquad = "0.4"
+
+# Faster incremental dev builds; optimize release for the shipped game.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = true

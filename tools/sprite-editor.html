@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Redoubt Sprite Editor</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1f232b; --line: #2c313b; --ink: #cdd3dd;
+    --dim: #8a93a3; --accent: #60d860; --accentdim: #3c8c3c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font: 13px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    background: var(--bg); color: var(--ink);
+    display: grid; grid-template-columns: 240px 1fr 340px; height: 100vh;
+  }
+  h1 { font-size: 14px; margin: 0 0 4px; color: var(--accent); letter-spacing: .5px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 16px 0 6px; }
+  .col { padding: 14px; overflow-y: auto; }
+  .col.left { border-right: 1px solid var(--line); background: var(--panel); }
+  .col.right { border-left: 1px solid var(--line); background: var(--panel); }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px; }
+  label { color: var(--dim); display: block; margin-top: 8px; }
+  input[type=text], input[type=number], textarea {
+    background: #12141a; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 4px; padding: 5px 7px; font: inherit; width: 100%;
+  }
+  input[type=number] { width: 64px; }
+  button {
+    background: #2a3340; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 4px; padding: 6px 10px; font: inherit; cursor: pointer; margin-top: 6px;
+  }
+  button:hover { background: #343f4e; }
+  button.primary { background: var(--accentdim); border-color: var(--accent); color: #eafaea; }
+  .swatch {
+    display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px;
+    cursor: pointer; border: 1px solid transparent; margin-bottom: 3px;
+  }
+  .swatch:hover { background: #262c36; }
+  .swatch.active { border-color: var(--accent); background: #22303a; }
+  .chip { width: 22px; height: 22px; border-radius: 3px; border: 1px solid #0008; flex: none; }
+  .chip.transparent {
+    background-image: linear-gradient(45deg,#444 25%,transparent 25%),linear-gradient(-45deg,#444 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#444 75%),linear-gradient(-45deg,transparent 75%,#444 75%);
+    background-size: 10px 10px; background-position: 0 0,0 5px,5px -5px,-5px 0; background-color: #222;
+  }
+  .swatch .meta { flex: 1; min-width: 0; }
+  .swatch .ch { color: var(--accent); font-weight: bold; }
+  .swatch .nm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .swatch input[type=color] { width: 22px; height: 22px; border: none; background: none; padding: 0; cursor: pointer; }
+  .swatch .del { color: var(--dim); padding: 0 4px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  canvas { background: #0c0e12; image-rendering: pixelated; border: 1px solid var(--line); }
+  #gridCanvas { cursor: crosshair; }
+  textarea { height: 180px; resize: vertical; white-space: pre; overflow: auto; }
+  .hint { color: var(--dim); font-size: 11px; margin-top: 4px; }
+  .status { color: var(--accent); font-size: 11px; min-height: 16px; }
+</style>
+</head>
+<body>
+  <!-- ---- Palette / tools ---- -->
+  <div class="col left">
+    <h1>REDOUBT · Sprite Editor</h1>
+    <div class="hint">Left-click paints. Right-click (or the Transparent swatch) erases. Drag to paint.</div>
+
+    <h2>Palette</h2>
+    <div id="palette"></div>
+    <button id="addColor">+ Add color</button>
+    <div class="hint">Each char is one pixel. Add colors for new objects (ice, fire…); the export includes their <code>sprite_color</code> arms so they wire straight into the game.</div>
+
+    <h2>Canvas</h2>
+    <div class="row">
+      <label style="margin:0">W <input type="number" id="w" min="1" max="64" value="16"></label>
+      <label style="margin:0">H <input type="number" id="h" min="1" max="64" value="20"></label>
+      <button id="resize">Resize</button>
+    </div>
+    <label>Zoom</label>
+    <input type="range" id="zoom" min="8" max="40" value="22" style="width:100%">
+    <div class="row">
+      <button id="clear">Clear</button>
+      <button id="fliph">Flip H</button>
+      <button id="flipv">Flip V</button>
+    </div>
+  </div>
+
+  <!-- ---- Grid ---- -->
+  <div class="center">
+    <canvas id="gridCanvas"></canvas>
+    <div class="row">
+      <span class="hint">Game-scale preview:</span>
+      <canvas id="preview" width="64" height="80"></canvas>
+      <canvas id="preview2" width="128" height="160"></canvas>
+    </div>
+  </div>
+
+  <!-- ---- Export / import ---- -->
+  <div class="col right">
+    <h2>Export</h2>
+    <label>Sprite name (Rust const)</label>
+    <input type="text" id="name" value="SABRE">
+    <button id="gen" class="primary">Generate Rust snippet</button>
+    <button id="copy">Copy to clipboard</button>
+    <div class="status" id="status"></div>
+    <textarea id="out" spellcheck="false" readonly></textarea>
+
+    <h2>Import</h2>
+    <div class="hint">Paste an existing <code>[&str; N]</code> sprite (just the rows, or the whole const) and load it to edit.</div>
+    <textarea id="in" spellcheck="false" placeholder='"......KMMK......",&#10;"......MLLM......",'></textarea>
+    <button id="load">Load into grid</button>
+  </div>
+
+<script>
+// ---- Default palette (matches src/palette.rs) ----
+let palette = [
+  { ch: 'K', name: 'Dark metal',  hex: '#1c1e24' },
+  { ch: 'M', name: 'Mid metal',   hex: '#5c6270' },
+  { ch: 'L', name: 'Light metal', hex: '#9ca4b2' },
+  { ch: 'C', name: 'Canopy',      hex: '#60aadc' },
+  { ch: 'I', name: 'Insignia',    hex: '#e0e4ec' },
+  { ch: 'E', name: 'Exhaust glow', hex: '#fc7800' },
+];
+const TRANSPARENT = '.';
+let active = 'K';
+
+// ---- Example sprite preloaded (the Sabre from sprites.rs) ----
+const SABRE = [
+  "......KMMK......","......MLLM......","......MLLM......","......MCCM......",
+  "......MCCM......",".....MMLLMM.....","....MMLLLLMM....","...MMLLLLLLMM...",
+  "..MMLLLLLLLLMM..",".MMLLLLLLLLLLMM.","MMLLLILLLLILLLMM",".MMMLLLLLLLLMMM.",
+  "...MMLLLLLLMM...","....MMLLLLMM....",".....MLLLLM.....",".....MLLLLM.....",
+  "...MMMLLLLMMM...","....MMLLLLMM....","......MLLM......","......MKKM......",
+];
+
+let W = 16, H = 20, zoom = 22;
+let grid = SABRE.map(r => r.split(''));
+
+const $ = id => document.getElementById(id);
+const gc = $('gridCanvas'), gctx = gc.getContext('2d');
+const pv = $('preview'), pvx = pv.getContext('2d');
+const pv2 = $('preview2'), pv2x = pv2.getContext('2d');
+
+function colorOf(ch) {
+  if (ch === TRANSPARENT) return null;
+  const p = palette.find(p => p.ch === ch);
+  return p ? p.hex : '#ff00ff'; // magenta = unknown char
+}
+
+// ---- Palette UI ----
+function renderPalette() {
+  const el = $('palette');
+  el.innerHTML = '';
+  // Transparent / eraser
+  el.appendChild(swatchRow({ ch: TRANSPARENT, name: 'Transparent (erase)', hex: null }, true));
+  palette.forEach((p, i) => el.appendChild(swatchRow(p, false, i)));
+}
+function swatchRow(p, isTransparent, idx) {
+  const div = document.createElement('div');
+  div.className = 'swatch' + (active === p.ch ? ' active' : '');
+  const chip = document.createElement('div');
+  chip.className = 'chip' + (isTransparent ? ' transparent' : '');
+  if (!isTransparent) chip.style.background = p.hex;
+  div.appendChild(chip);
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.innerHTML = `<div><span class="ch">${p.ch === ' ' ? '␠' : p.ch}</span> <span class="nm">${p.name}</span></div>`;
+  div.appendChild(meta);
+  if (!isTransparent) {
+    const colIn = document.createElement('input');
+    colIn.type = 'color'; colIn.value = p.hex;
+    colIn.onclick = e => e.stopPropagation();
+    colIn.oninput = e => { palette[idx].hex = e.target.value; redraw(); };
+    div.appendChild(colIn);
+    const del = document.createElement('span');
+    del.className = 'del'; del.textContent = '✕';
+    del.onclick = e => { e.stopPropagation(); palette.splice(idx, 1); if (active === p.ch) active = palette[0]?.ch || TRANSPARENT; renderPalette(); redraw(); };
+    div.appendChild(del);
+  }
+  div.onclick = () => { active = p.ch; renderPalette(); };
+  return div;
+}
+
+$('addColor').onclick = () => {
+  // Find a free single char.
+  const used = new Set([TRANSPARENT, ...palette.map(p => p.ch)]);
+  let ch = null;
+  for (const c of 'ABCDEFGHJKLMNOPQRSTUVWXYZ0123456789') { if (!used.has(c)) { ch = c; break; } }
+  if (!ch) { setStatus('Out of single-char slots.'); return; }
+  palette.push({ ch, name: 'New color', hex: '#ff8800' });
+  active = ch; renderPalette(); redraw();
+  const nm = prompt('Name this color (e.g. "Ice", "Flame"):', 'New color');
+  if (nm) { palette[palette.length - 1].name = nm; renderPalette(); }
+};
+
+// ---- Grid drawing ----
+function fitCanvas() {
+  gc.width = W * zoom; gc.height = H * zoom;
+}
+function redraw() {
+  fitCanvas();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const ch = grid[y][x];
+    const col = colorOf(ch);
+    if (col === null) {
+      // checkerboard for transparent
+      gctx.fillStyle = ((x + y) & 1) ? '#1a1d23' : '#141619';
+      gctx.fillRect(x * zoom, y * zoom, zoom, zoom);
+    } else {
+      gctx.fillStyle = col;
+      gctx.fillRect(x * zoom, y * zoom, zoom, zoom);
+    }
+    gctx.strokeStyle = '#00000030';
+    gctx.strokeRect(x * zoom + .5, y * zoom + .5, zoom - 1, zoom - 1);
+  }
+  renderPreview();
+}
+function renderPreview() {
+  for (const [cv, cx, cell] of [[pv, pvx, 3], [pv2, pv2x, 6]]) {
+    cv.width = W * cell; cv.height = H * cell;
+    cx.clearRect(0, 0, cv.width, cv.height);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const col = colorOf(grid[y][x]);
+      if (col !== null) { cx.fillStyle = col; cx.fillRect(x * cell, y * cell, cell, cell); }
+    }
+  }
+}
+
+// ---- Painting ----
+let painting = false, paintChar = active;
+function cellAt(e) {
+  const r = gc.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / zoom);
+  const y = Math.floor((e.clientY - r.top) / zoom);
+  return (x >= 0 && y >= 0 && x < W && y < H) ? [x, y] : null;
+}
+function paint(e) {
+  const c = cellAt(e); if (!c) return;
+  grid[c[1]][c[0]] = paintChar;
+  redraw();
+}
+gc.addEventListener('contextmenu', e => e.preventDefault());
+gc.addEventListener('mousedown', e => {
+  painting = true;
+  paintChar = (e.button === 2) ? TRANSPARENT : active;
+  paint(e);
+});
+window.addEventListener('mousemove', e => { if (painting) paint(e); });
+window.addEventListener('mouseup', () => painting = false);
+
+// ---- Controls ----
+$('zoom').oninput = e => { zoom = +e.target.value; redraw(); };
+$('resize').onclick = () => {
+  const nw = Math.max(1, Math.min(64, +$('w').value));
+  const nh = Math.max(1, Math.min(64, +$('h').value));
+  const ng = Array.from({ length: nh }, (_, y) =>
+    Array.from({ length: nw }, (_, x) => (grid[y] && grid[y][x]) ? grid[y][x] : TRANSPARENT));
+  W = nw; H = nh; grid = ng; redraw();
+};
+$('clear').onclick = () => { grid = Array.from({ length: H }, () => Array(W).fill(TRANSPARENT)); redraw(); };
+$('fliph').onclick = () => { grid = grid.map(r => r.slice().reverse()); redraw(); };
+$('flipv').onclick = () => { grid = grid.slice().reverse(); redraw(); };
+
+// ---- Export ----
+function setStatus(s) { $('status').textContent = s; setTimeout(() => { if ($('status').textContent === s) $('status').textContent = ''; }, 2500); }
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+
+$('gen').onclick = generate;
+function generate() {
+  const name = ($('name').value || 'SPRITE').toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+  const rows = grid.map(r => '    "' + r.join('') + '",').join('\n');
+  // Which chars are actually used?
+  const usedChars = new Set();
+  grid.forEach(r => r.forEach(ch => { if (ch !== TRANSPARENT) usedChars.add(ch); }));
+  const arms = palette.filter(p => usedChars.has(p.ch)).map(p => {
+    const [r, g, b] = hexToRgb(p.hex);
+    return `        '${p.ch}' => Some(rgb(${r}, ${g}, ${b})), // ${p.name}`;
+  }).join('\n');
+  const out =
+`// Paste into src/sprites.rs
+#[rustfmt::skip]
+pub const ${name}: [&str; ${H}] = [
+${rows}
+];
+
+// Make sure sprite_color() in src/sprites.rs handles these chars:
+//    match ch {
+${arms}
+//        _ => None,
+//    }`;
+  $('out').value = out;
+  setStatus('Snippet generated.');
+  return out;
+}
+$('copy').onclick = async () => {
+  const text = $('out').value || generate();
+  try { await navigator.clipboard.writeText(text); setStatus('Copied to clipboard ✓'); }
+  catch { setStatus('Copy failed — select the text and ⌘C.'); }
+};
+
+// ---- Import ----
+$('load').onclick = () => {
+  const text = $('in').value;
+  const rows = [...text.matchAll(/"([^"]*)"/g)].map(m => m[1]);
+  if (!rows.length) { setStatus('No quoted rows found.'); return; }
+  const width = Math.max(...rows.map(r => r.length));
+  grid = rows.map(r => { const a = r.padEnd(width, TRANSPARENT).split(''); return a; });
+  W = width; H = rows.length;
+  $('w').value = W; $('h').value = H;
+  // Warn about chars not in the palette.
+  const known = new Set([TRANSPARENT, ...palette.map(p => p.ch)]);
+  const unknown = new Set();
+  grid.forEach(r => r.forEach(ch => { if (!known.has(ch)) unknown.add(ch); }));
+  redraw();
+  setStatus(unknown.size ? `Loaded. Unknown chars: ${[...unknown].join(' ')} (add colors for them)` : 'Loaded ✓');
+};
+
+// ---- Boot ----
+renderPalette();
+redraw();
+</script>
+</body>
+</html>

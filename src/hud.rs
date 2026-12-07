@@ -1,0 +1,216 @@
+//! Heads-up readouts drawn over the view: altitude, airspeed, time-of-day clock,
+//! score, hull bar, radar scope, and a low-altitude warning. Resolution-aware
+//! (positions use RW/RH, sizes scale with PX).
+
+use crate::config::*;
+use crate::game::Game;
+use crate::palette as pal;
+use macroquad::prelude::*;
+use std::f32::consts::TAU;
+
+pub fn draw_hud(g: &Game) {
+    // No instruments once you're dead — the wrecked cockpit tells the story.
+    if g.dead() {
+        return;
+    }
+    let big = 12.0 * PX;
+    let med = 10.0 * PX;
+    let small = 8.0 * PX;
+    let pad = 14.0 * PX;
+
+    // Altitude (top-left) and airspeed (top-right).
+    draw_text(&format!("ALT {:>5}M", g.altitude() as i32), pad, 16.0 * PX, big, pal::HUD_INK);
+    let spd = format!("SPD {} KMH", g.speed as i32);
+    let sw = measure_text(&spd, None, big as u16, 1.0).width;
+    draw_text(&spd, RW - sw - pad, 16.0 * PX, big, pal::HUD_INK);
+
+    // Mach number under the airspeed — ambers at the compressibility onset, reds
+    // at the Mach limit (the top edge of the coffin corner).
+    let mach = g.mach();
+    let mcol = if mach > MACH_LIMIT {
+        pal::HULL_BAD
+    } else if mach > MACH_BUFFET {
+        pal::HULL_WARN
+    } else {
+        pal::HUD_DIM
+    };
+    let ms = format!("M {:.2}", mach);
+    let mw = measure_text(&ms, None, med as u16, 1.0).width;
+    draw_text(&ms, RW - mw - pad, 28.0 * PX, med, mcol);
+
+    // Time-of-day clock (top-center). "T" cycles presets.
+    let clk = format!("{}  {}", crate::sky::clock_hhmm(g.clock), g.time_mode.label());
+    text_center(&clk, 16.0 * PX, med, pal::HUD_DIM);
+
+    // Score + kills, survival time, wave, and missile load-out stacked down the
+    // top-left under the altitude (bottom-center is the stick, bottom-left the
+    // radar now).
+    let wave = (START_ENEMIES + (g.elapsed / WAVE_SECS) as usize).min(ENEMY_CAP);
+    let mins = (g.elapsed as i32) / 60;
+    let secs = (g.elapsed as i32) % 60;
+    draw_text(&format!("SCORE {}", g.score), pad, 30.0 * PX, small, pal::HUD_INK);
+    draw_text(&format!("KILLS {}", g.kills), pad, 42.0 * PX, small, pal::HUD_DIM);
+    draw_text(&format!("TIME {}:{:02}", mins, secs), pad, 54.0 * PX, small, pal::HUD_DIM);
+    draw_text(&format!("WAVE {}", wave), pad, 66.0 * PX, small, pal::HUD_DIM);
+
+    let msl_col = if g.ammo_missiles > 0 { pal::HULL_GOOD } else { pal::HUD_DIM };
+    let msl = if g.ammo_missiles > 0 {
+        format!("MSL {}  READY", g.ammo_missiles)
+    } else {
+        format!("MSL 0  [{}/{}]", g.kills % MISSILE_PER_KILLS, MISSILE_PER_KILLS)
+    };
+    draw_text(&msl, pad, 78.0 * PX, small, msl_col);
+
+    // Battle-damage silhouette (bottom-right, above the hull bar): a top-view
+    // plane whose parts redden as they're shot up.
+    draw_damage_plane(g, RW - 30.0 * PX, RH - 30.0 * PX);
+
+    // Hull integrity bar (bottom-right).
+    let bw = 58.0 * PX;
+    let bx = RW - bw - pad;
+    let by = RH - 12.0 * PX;
+    draw_text("HULL", bx, by - 2.0 * PX, small, pal::HUD_INK);
+    draw_rectangle(bx, by, bw, 6.0 * PX, pal::GAUGE_FACE);
+    let frac = (g.hp / 100.0).clamp(0.0, 1.0);
+    let barc = if frac > 0.5 {
+        pal::HULL_GOOD
+    } else if frac > 0.25 {
+        pal::HULL_WARN
+    } else {
+        pal::HULL_BAD
+    };
+    draw_rectangle(bx, by, bw * frac, 6.0 * PX, barc);
+    draw_rectangle_lines(bx, by, bw, 6.0 * PX, PX, pal::HUD_INK);
+
+    // Top-down radar scope (bottom-left, heading-up): shows every contact all the
+    // way around you — including on your tail. (Bottom-center is the stick now.)
+    draw_minimap(g, pad + 20.0 * PX, RH - pad - 20.0 * PX, 20.0 * PX);
+
+    // Low-altitude warning: flashes near the deck (only in free flight — not
+    // during the scramble climb or the final dive).
+    if g.airborne_combat() && g.altitude() < LOW_ALT_WARN && (get_time() * 4.0) as i32 % 2 == 0 {
+        text_center("PULL UP", 54.0 * PX, 16.0 * PX, pal::HULL_BAD);
+    }
+
+    // Altitude-regime cues (coffin corner + service ceiling).
+    if g.airborne_combat() {
+        let blink = (get_time() * 4.0) as i32 % 2 == 0;
+        if g.speed < g.stall_speed() && blink {
+            text_center("STALL", 68.0 * PX, 16.0 * PX, pal::HULL_BAD);
+        } else if mach > MACH_BUFFET && blink {
+            text_center("MACH BUFFET", 68.0 * PX, 12.0 * PX, pal::HULL_WARN);
+        }
+        if g.altitude() > SERVICE_CEILING && (get_time() * 3.0) as i32 % 2 == 0 {
+            text_center("SERVICE CEILING", 82.0 * PX, 11.0 * PX, pal::HULL_WARN);
+        }
+    }
+}
+
+/// Heading-up top-down scope. You sit at the center pointing up; forward is up,
+/// your tail is the bottom of the dial. Contacts are plotted by bearing + range;
+/// close ones glow red and blink, and a contact on your six trips a rear alert.
+fn draw_minimap(g: &Game, cx: f32, cy: f32, rr: f32) {
+    // Scope body (opaque, so it reads cleanly over the panel and stick).
+    draw_circle(cx, cy, rr + 2.0 * PX, pal::GAUGE_RIM);
+    draw_circle(cx, cy, rr + PX, pal::HUD_DIM);
+    draw_circle(cx, cy, rr, pal::RADAR_BG);
+    draw_circle_lines(cx, cy, rr * 0.5, PX, pal::HUD_DIM);
+    draw_line(cx - rr, cy, cx + rr, cy, PX, pal::HUD_DIM);
+    draw_line(cx, cy - rr, cx, cy + rr, PX, pal::HUD_DIM);
+
+    // Forward field-of-view wedge (faint) and a rotating sweep.
+    for s in [-0.6f32, 0.6] {
+        draw_line(cx, cy, cx + s.sin() * rr, cy - s.cos() * rr, PX, pal::GAUGE_FACE);
+    }
+    let sweep = (get_time() as f32 * 1.8) % TAU;
+    draw_line(cx, cy, cx + sweep.sin() * rr, cy - sweep.cos() * rr, PX, Color::new(pal::HUD_INK.r, pal::HUD_INK.g, pal::HUD_INK.b, 0.5));
+
+    // Forward index notch at the top.
+    draw_triangle(
+        vec2(cx, cy - rr - 3.0 * PX),
+        vec2(cx - 2.5 * PX, cy - rr + PX),
+        vec2(cx + 2.5 * PX, cy - rr + PX),
+        pal::HUD_INK,
+    );
+    // Your ship at the center, pointing up.
+    draw_triangle(vec2(cx, cy - 3.0 * PX), vec2(cx - 2.5 * PX, cy + 2.5 * PX), vec2(cx + 2.5 * PX, cy + 2.5 * PX), pal::TEXT_BRIGHT);
+
+    let mut rear = false;
+    for e in &g.enemies {
+        if e.exploding.is_some() {
+            continue;
+        }
+        let rel = e.pos - g.pos;
+        let bearing = rel.x.atan2(rel.z) - g.yaw; // 0 = ahead, +/-pi = behind
+        let horiz = (rel.x * rel.x + rel.z * rel.z).sqrt();
+        let rn = (horiz / MINIMAP_RANGE).clamp(0.0, 1.0);
+        let bx = cx + bearing.sin() * rr * rn;
+        let by = cy - bearing.cos() * rr * rn;
+        let dist = rel.length();
+        let close = dist < MINIMAP_CLOSE;
+        let col = if close { pal::WARN_RED } else { pal::BLIP };
+        let sz = if close { 2.2 * PX } else { 1.6 * PX };
+        // Close contacts blink for urgency.
+        if !(close && (get_time() * 6.0) as i32 % 2 == 0) {
+            draw_rectangle(bx - sz * 0.5, by - sz * 0.5, sz, sz, col);
+        }
+        // Relative-altitude tick: above you (cyan) or below (amber).
+        if rel.y > 70.0 {
+            draw_rectangle(bx - 0.5 * PX, by - sz - PX, PX, PX, pal::CANOPY);
+        } else if rel.y < -70.0 {
+            draw_rectangle(bx - 0.5 * PX, by + sz, PX, PX, pal::HULL_WARN);
+        }
+        if bearing.cos() < -0.15 && dist < MINIMAP_REAR_WARN {
+            rear = true;
+        }
+    }
+    draw_circle_lines(cx, cy, rr, PX, pal::HUD_DIM);
+
+    // Rear-threat alert: flash the tail arc red and call it out.
+    if rear && (get_time() * 5.0) as i32 % 2 == 0 {
+        let mut a = TAU * 0.25;
+        while a < TAU * 0.75 {
+            draw_rectangle(cx + a.sin() * rr - PX, cy - a.cos() * rr - PX, 2.0 * PX, 2.0 * PX, pal::HULL_BAD);
+            a += 0.25;
+        }
+        text_center("THREAT ON YOUR SIX", cy + rr + 10.0 * PX, 7.0 * PX, pal::HULL_BAD);
+    }
+}
+
+/// Color a damage indicator part by how wrecked it is (0 fine .. 1 gone),
+/// flashing red when critical.
+fn part_color(d: f32) -> Color {
+    if d >= 0.66 {
+        if (get_time() * 5.0) as i32 % 2 == 0 { pal::HULL_BAD } else { pal::WARN_RED }
+    } else if d >= 0.33 {
+        pal::HULL_WARN
+    } else if d > 0.0 {
+        pal::HULL_GOOD
+    } else {
+        pal::HUD_DIM
+    }
+}
+
+/// A tiny top-view of your jet, each surface tinted by its damage. Nose up.
+fn draw_damage_plane(g: &Game, cx: f32, cy: f32) {
+    let u = PX; // one little block
+    let overall = (100.0 - g.hp) / 100.0;
+    // Fuselage (nose + body) tinted by overall hull wear.
+    draw_rectangle(cx - u, cy - 8.0 * u, 2.0 * u, 14.0 * u, part_color(overall * 0.9));
+    // Nose cap.
+    draw_rectangle(cx - u * 0.5, cy - 10.0 * u, u, 2.0 * u, part_color(g.dmg.canopy));
+    // Canopy block.
+    draw_rectangle(cx - u, cy - 4.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.canopy));
+    // Wings.
+    draw_rectangle(cx - 8.0 * u, cy - u, 7.0 * u, 2.0 * u, part_color(g.dmg.left_wing));
+    draw_rectangle(cx + u, cy - u, 7.0 * u, 2.0 * u, part_color(g.dmg.right_wing));
+    // Tailplane + engine (rear) tinted by engine damage.
+    draw_rectangle(cx - 4.0 * u, cy + 5.0 * u, 8.0 * u, 2.0 * u, part_color(g.dmg.engine));
+    draw_rectangle(cx - u, cy + 4.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.engine));
+}
+
+/// Draw text horizontally centered at a given y (warnings and game-over).
+pub fn text_center(text: &str, y: f32, size: f32, color: Color) {
+    let dims = measure_text(text, None, size as u16, 1.0);
+    draw_text(text, (RW - dims.width) * 0.5, y, size, color);
+}
