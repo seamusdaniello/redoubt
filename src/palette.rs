@@ -1,6 +1,11 @@
 //! The whole game's color palette — the single best place to add your own
 //! taste. Retint anything here and it changes everywhere. Values are 8-bit RGB
 //! (0-255), NES-ish and flat on purpose.
+//!
+//! This is a color library: not every swatch is in use at any given time (e.g.
+//! the skin tones are kept around for future cockpit art), so dead-code warnings
+//! for unused constants are silenced here.
+#![allow(dead_code)]
 
 use macroquad::prelude::Color;
 

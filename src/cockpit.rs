@@ -47,6 +47,118 @@ pub fn draw_cockpit(g: &Game) {
     if g.muzzle > 0.0 {
         draw_muzzle();
     }
+    // Ditched in the sea: flood the canopy and freeze the dials over the top of
+    // the (now frosting) cockpit.
+    if g.ditched() {
+        draw_ditch(g);
+    }
+}
+
+// ---- Death: ditched in the sea (sinking + flooding + freezing) --------------
+
+/// You went into open water. The sea beyond the glass deepens to black as you
+/// sink, the canopy floods from the bottom, bubbles stream up, and the whole
+/// cockpit — glass, dials, controls — ices over.
+fn draw_ditch(g: &Game) {
+    use crate::config::{DITCH_DARK_DEPTH, DITCH_FLOOD_SECS};
+    use layout::*;
+    let t = g.death_t;
+    let ft = get_time() as f32;
+    let depth = g.sink_depth();
+    let dark = (depth / DITCH_DARK_DEPTH).clamp(0.0, 1.0);
+
+    // The sea beyond the windscreen: teal near the surface, going black with depth.
+    let sea = Color::new(0.05 * (1.0 - dark), 0.20 * (1.0 - dark) + 0.02, 0.26 * (1.0 - dark) + 0.05, 0.5 + 0.48 * dark);
+    draw_rectangle(0.0, 0.0, RW, PANEL_TOP, sea);
+    // Shafts of surface light fading as you descend (only near the top).
+    let light = (1.0 - dark) * 0.5;
+    if light > 0.03 {
+        for k in 0..5u32 {
+            let kx = (0.1 + 0.2 * k as f32) * RW + (ft * 4.0).sin() * 6.0 * PX;
+            draw_triangle(
+                vec2(kx, 0.0),
+                vec2(kx - 10.0 * PX, PANEL_TOP),
+                vec2(kx + 8.0 * PX, PANEL_TOP),
+                Color::new(0.7, 0.85, 0.9, 0.06 * light),
+            );
+        }
+    }
+
+    // Bubbles streaming up past the glass.
+    for i in 0..26u32 {
+        let fi = i as f32;
+        let speed = 40.0 + whash(fi, 1.0) * 70.0;
+        let x = whash(fi, 2.0) * RW;
+        let span = PANEL_TOP + 40.0 * PX;
+        let y = PANEL_TOP - ((ft * speed + fi * 31.0) % span);
+        let r = (1.0 + whash(fi, 3.0) * 2.0) * PX;
+        draw_circle_lines(x, y, r, PX, Color::new(0.8, 0.9, 0.95, 0.35));
+    }
+
+    // Flood water rising inside the cockpit from the footwell up over the panel.
+    let flood = (t / DITCH_FLOOD_SECS).clamp(0.0, 1.0);
+    let waterline = RH - flood * (RH + 10.0 * PX);
+    if waterline < RH {
+        let wcol = Color::new(0.06, 0.16, 0.22, 0.82);
+        draw_rectangle(0.0, waterline, RW, RH - waterline, wcol);
+        // Wavering, chunky surface line with a pale meniscus.
+        let cell = 4.0 * PX;
+        let cols = (RW / cell) as i32;
+        for c in 0..cols {
+            let x = c as f32 * cell;
+            let w = ((x * 0.05 + ft * 3.0).sin() + (x * 0.11 - ft * 2.0).sin() * 0.5) * 2.0 * PX;
+            draw_rectangle(x, waterline + w, cell + 0.6, 2.0 * PX, Color::new(0.5, 0.72, 0.8, 0.5));
+        }
+        // Bubbles clinging under the surface.
+        for i in 0..14u32 {
+            let fi = i as f32;
+            let x = whash(fi, 5.0) * RW;
+            let y = waterline + (3.0 + whash(fi, 6.0) * 20.0) * PX;
+            if y < RH {
+                draw_circle_lines(x, y, (1.0 + whash(fi, 7.0)) * PX, PX, Color::new(0.6, 0.8, 0.85, 0.3));
+            }
+        }
+    }
+
+    // Ice crusting over the panel and dials (on top of the canopy frost from g.ice).
+    draw_dial_frost(g.freeze());
+
+    // The deepening cold-blue dark as you go under and still.
+    if dark > 0.0 {
+        draw_rectangle(0.0, 0.0, RW, RH, Color::new(0.02, 0.05, 0.09, dark * 0.7));
+    }
+}
+
+/// Frost crystals creeping in over the instrument panel and every gauge as the
+/// controls freeze solid (0 = just ditched, 1 = iced over).
+fn draw_dial_frost(f: f32) {
+    use layout::*;
+    if f < 0.02 {
+        return;
+    }
+    // Rime spreading across the panel face, edges-first.
+    for i in 0..300u32 {
+        let fi = i as f32;
+        let x = fract((fi * 12.9898).sin() * 43758.5) * RW;
+        let y = PANEL_TOP + fract((fi * 78.233).sin() * 12543.1) * (RH - PANEL_TOP);
+        // Grow from the panel edges and the bottom inward.
+        let edge = 1.0 - ((x - CX).abs() / CX).max((RH - y) / (RH - PANEL_TOP)) * 0.5;
+        if f > edge * 0.7 {
+            let grow = (f - edge * 0.7).clamp(0.0, 1.0);
+            let s = (1.0 + grow * 3.0) * PX;
+            draw_rectangle(x, y, s, s, Color::new(pal::FROST.r, pal::FROST.g, pal::FROST.b, 0.4 + 0.5 * grow));
+        }
+    }
+    // Each gauge cluster glazes white and its needle locks under rime.
+    for &(x, yy) in &[
+        (44.0, 196.0), (68.0, 196.0), (92.0, 196.0), (164.0, 196.0), (188.0, 196.0), (212.0, 196.0),
+        (44.0, 217.0), (92.0, 217.0), (164.0, 217.0), (212.0, 217.0),
+    ] {
+        draw_circle(x * PX, yy * PX, 9.0 * PX, Color::new(0.82, 0.90, 0.96, 0.5 * f));
+        if f > 0.5 {
+            draw_circle_lines(x * PX, yy * PX, 9.0 * PX, PX, Color::new(0.95, 0.98, 1.0, (f - 0.5) * 1.2));
+        }
+    }
 }
 
 // ---- Death: the burning wreck ----------------------------------------------
@@ -79,6 +191,11 @@ fn draw_wreck(g: &Game) {
     draw_rectangle(CX - ARCH_HALF - 2.0 * PX, ARCH_TOP_Y, 4.0 * PX, PANEL_TOP - ARCH_TOP_Y, pal::CHAR);
     draw_rectangle(CX + ARCH_HALF - 2.0 * PX, ARCH_TOP_Y, 4.0 * PX, PANEL_TOP - ARCH_TOP_Y, pal::CHAR);
 
+    // The shattered, holed windscreen: crazed armored glass webbed with cracks,
+    // a blown-out impact hole, and glinting shards — drawn before the fire so the
+    // flames loom in front of it.
+    draw_broken_windscreen(t, ft);
+
     // Shattered dials where the two clusters were.
     for &(x, yy) in &[
         (44.0, 196.0), (68.0, 196.0), (92.0, 196.0), (164.0, 196.0), (188.0, 196.0), (212.0, 196.0),
@@ -87,13 +204,161 @@ fn draw_wreck(g: &Game) {
         draw_shattered_gauge(x * PX, yy * PX, 10.0 * PX, ft + x);
     }
 
-    // Gruesome wreck detail on the surviving panel (below the fire line).
+    // Gruesome wreck detail on the surviving panel, then blood thrown across the
+    // inside of the glass (runs and drips over time).
     draw_wreck_details(t);
-    // The fire fills the whole windscreen opaquely, then smoke, then the blast.
+    draw_glass_blood(t);
+    // A roaring fire rises from the nose and looms up into the windscreen, then
+    // smoke boils off the top, then (early) the impact blast over everything.
     draw_cockpit_fire(t, ft);
     draw_wreck_smoke(t, ft);
+    // Re-assert the shattered-glass hole and its main cracks OVER the smoke so the
+    // broken windscreen stays unmistakable through all the fire and soot.
+    draw_windscreen_overlay(ft);
     if t < 0.75 {
         draw_death_blast(t);
+    }
+}
+
+/// A bright re-draw of the impact hole and its longest cracks, laid over the fire
+/// and smoke so the broken windscreen reads no matter what's billowing in front.
+fn draw_windscreen_overlay(ft: f32) {
+    use layout::*;
+    let ox = CX + 20.0 * PX;
+    let oy = CY - 18.0 * PX;
+    let gx0 = 20.0 * PX;
+    let gx1 = RW - 20.0 * PX;
+    let gtop = TOP_FRAME_H + 2.0 * PX;
+    // The void of the hole, firelit at its edges.
+    draw_circle(ox, oy, 11.0 * PX, Color::new(0.03, 0.02, 0.03, 0.8));
+    draw_circle_lines(ox, oy, 11.0 * PX, PX, Color::new(1.0, 0.7, 0.3, 0.6)); // hot rim
+    // A handful of long cracks reaching to the frame, bright against the glow.
+    let crack = Color::new(0.9, 0.95, 1.0, 0.8);
+    for k in 0..7u32 {
+        let base = k as f32 * (TAU / 7.0) + 0.3;
+        let reach = (80.0 + whash(k as f32, 2.0) * 60.0) * PX;
+        let (mut x, mut y) = (ox, oy);
+        for s in 0..6 {
+            let jit = (whash(k as f32, s as f32 + ft * 0.0) - 0.5) * 9.0 * PX;
+            let ang = base + jit * 0.02;
+            let len = reach / 6.0;
+            let nx = (x + ang.cos() * len).clamp(gx0, gx1);
+            let ny = (y + ang.sin() * len).clamp(gtop, PANEL_TOP);
+            draw_line(x, y, nx, ny, PX, crack);
+            x = nx;
+            y = ny;
+        }
+    }
+}
+
+/// The blown-out armored windscreen: a crazed glass haze, a jagged impact hole
+/// punched upper-center, long cracks spidering to the frame, concentric crack
+/// rings, and triangular shards catching the firelight.
+fn draw_broken_windscreen(t: f32, ft: f32) {
+    use layout::*;
+    let prog = (t * 2.2 + 0.25).min(1.0); // cracks race outward in the first moment
+    let gx0 = 20.0 * PX;
+    let gx1 = RW - 20.0 * PX;
+    let gtop = TOP_FRAME_H + 2.0 * PX;
+    let gbot = PANEL_TOP;
+    // Crazed/fogged glass film over the whole windscreen (cold, shock-whitened).
+    draw_rectangle(gx0, gtop, gx1 - gx0, gbot - gtop, Color::new(0.58, 0.66, 0.74, 0.14));
+
+    // The impact hole, upper-center (same origin as the ice cracks for continuity).
+    let ox = CX + 20.0 * PX;
+    let oy = CY - 18.0 * PX;
+    let hole_r = 11.0 * PX;
+    // Jagged dark void with a few teeth of remaining glass around the rim.
+    draw_circle(ox, oy, hole_r, Color::new(0.02, 0.02, 0.04, 0.92));
+    for k in 0..10u32 {
+        let a = k as f32 * 0.628 + 0.2;
+        let rr = hole_r * (0.9 + whash(k as f32, 2.0) * 0.5);
+        draw_triangle(
+            vec2(ox + a.cos() * hole_r * 0.4, oy + a.sin() * hole_r * 0.4),
+            vec2(ox + (a + 0.3).cos() * rr, oy + (a + 0.3).sin() * rr),
+            vec2(ox + (a - 0.3).cos() * rr, oy + (a - 0.3).sin() * rr),
+            Color::new(0.70, 0.80, 0.90, 0.5),
+        );
+    }
+
+    // Long primary cracks spidering out to the edges of the glass.
+    let crack = Color::new(0.85, 0.92, 1.0, 0.72);
+    for k in 0..11u32 {
+        let base = k as f32 * (TAU / 11.0);
+        let reach = (70.0 + whash(k as f32, 5.0) * 80.0) * PX * prog;
+        let (mut x, mut y) = (ox, oy);
+        let steps = 7;
+        for s in 0..steps {
+            let jit = (whash(k as f32, s as f32) - 0.5) * 10.0 * PX;
+            let ang = base + jit * 0.02;
+            let len = reach / steps as f32;
+            let nx = (x + ang.cos() * len).clamp(gx0, gx1);
+            let ny = (y + ang.sin() * len).clamp(gtop, gbot);
+            draw_line(x, y, nx, ny, PX, crack);
+            // Short barbs off the main crack.
+            if s % 2 == 0 {
+                draw_line(nx, ny, nx + jit, ny - jit.abs() * 0.5, PX, Color::new(0.8, 0.9, 1.0, 0.4));
+            }
+            x = nx;
+            y = ny;
+        }
+    }
+    // Concentric crack rings around the hole (chunky, broken arcs).
+    for ring in 1..4u32 {
+        let rr = hole_r + ring as f32 * 9.0 * PX;
+        let segs = 14;
+        for sgi in 0..segs {
+            if whash(ring as f32, sgi as f32) > 0.45 {
+                let a0 = sgi as f32 / segs as f32 * TAU;
+                let a1 = a0 + TAU / segs as f32 * 0.8;
+                draw_line(ox + a0.cos() * rr, oy + a0.sin() * rr, ox + a1.cos() * rr, oy + a1.sin() * rr, PX, Color::new(0.8, 0.9, 1.0, 0.5));
+            }
+        }
+    }
+    // Triangular shards still in the frame, glinting as the fire flickers.
+    let glint = (ft * 8.0).floor();
+    for k in 0..16u32 {
+        let kf = k as f32;
+        let sx = gx0 + whash(kf, 7.0) * (gx1 - gx0);
+        let sy = gtop + whash(kf, 8.0) * (gbot - gtop);
+        if (sx - ox).hypot(sy - oy) < hole_r * 1.3 {
+            continue; // not inside the hole
+        }
+        let s = (2.0 + whash(kf, 9.0) * 3.0) * PX;
+        let lit = whash(kf, glint) > 0.6;
+        let c = if lit { Color::new(1.0, 0.95, 0.8, 0.5) } else { Color::new(0.75, 0.85, 0.95, 0.35) };
+        draw_triangle(vec2(sx, sy - s), vec2(sx - s, sy + s), vec2(sx + s, sy + s), c);
+    }
+}
+
+/// Blood thrown across the inside of the windscreen on impact: a spray of
+/// droplets and a few heavy smears that run down the glass as the seconds pass.
+fn draw_glass_blood(t: f32) {
+    use layout::*;
+    let gx0 = 20.0 * PX;
+    let gx1 = RW - 20.0 * PX;
+    let gtop = TOP_FRAME_H + 2.0 * PX;
+    let run = (t * 26.0 * PX).min(70.0 * PX); // smears creep down over time
+    // Fine spatter droplets frozen in place.
+    for k in 0..60u32 {
+        let kf = k as f32;
+        let x = gx0 + whash(kf, 31.0) * (gx1 - gx0);
+        let y = gtop + whash(kf, 32.0) * (PANEL_TOP - gtop);
+        let s = (0.8 + whash(kf, 33.0) * 2.4) * PX;
+        let dark = whash(kf, 34.0) > 0.5;
+        let c = if dark { pal::BLOOD_DK } else { pal::BLOOD };
+        draw_rectangle(x, y, s, s, Color::new(c.r, c.g, c.b, 0.85));
+    }
+    // Heavy smears that run: a splat with a wet trail dripping downward.
+    for k in 0..7u32 {
+        let kf = k as f32;
+        let x = snap_cell(gx0 + whash(kf, 41.0) * (gx1 - gx0), 2.0 * PX);
+        let y = gtop + whash(kf, 42.0) * 40.0 * PX;
+        let w = (3.0 + whash(kf, 43.0) * 4.0) * PX;
+        draw_rectangle(x, y, w, 4.0 * PX, pal::BLOOD_DK);
+        let trail = run * (0.4 + whash(kf, 44.0) * 0.8);
+        draw_rectangle(x + w * 0.25, y, 2.0 * PX, trail, pal::BLOOD);
+        draw_rectangle(x + w * 0.25 - PX, y + trail, 4.0 * PX, 3.0 * PX, pal::BLOOD); // hanging bead
     }
 }
 
@@ -200,16 +465,29 @@ fn draw_limb(bx: f32, by: f32) {
 }
 
 fn draw_shattered_gauge(x: f32, y: f32, rad: f32, phase: f32) {
+    // A dead, blown-out instrument: dark burnt bezel, a few irregular cracks that
+    // stop short of the rim, a bent needle, and a broken (gapped) rim — not the
+    // neat spoked wheel it used to read as.
     draw_circle(x, y, rad, pal::CHAR_HI);
-    draw_circle(x, y, rad - PX, pal::GAUGE_FACE);
-    for k in 0..4 {
-        let a = k as f32 * 1.27;
-        draw_line(x, y, x + a.cos() * rad, y - a.sin() * rad, PX, pal::CHAR);
+    draw_circle(x, y, rad - PX, pal::CHAR); // burnt-out dark face
+    // Irregular short cracks fanning from a shattered off-center point.
+    let ox = (whash(phase, 1.0) - 0.5) * rad * 0.5;
+    let oy = (whash(phase, 2.0) - 0.5) * rad * 0.5;
+    for k in 0..3u32 {
+        let a = whash(phase, k as f32 + 3.0) * 6.28;
+        let len = rad * (0.45 + whash(phase, k as f32 + 7.0) * 0.4);
+        draw_line(x + ox, y + oy, x + ox + a.cos() * len, y + oy - a.sin() * len, PX, pal::GAUGE_FACE);
     }
+    // Bent needle hanging off the shattered pivot.
+    let na = 3.6 + whash(phase, 9.0) * 1.2;
+    draw_line(x + ox, y + oy, x + ox + na.cos() * rad * 0.7, y + oy - na.sin() * rad * 0.7, PX, pal::CHAR_HI);
+    // Broken rim: arc segments with gaps where the bezel cracked away.
+    draw_arc(x, y, rad, 0.2, 1.9, PX, pal::CHAR);
+    draw_arc(x, y, rad, 2.5, 4.4, PX, pal::CHAR);
+    draw_arc(x, y, rad, 5.0, 6.0, PX, pal::CHAR);
     if (phase * 3.0) as i32 % 3 == 0 {
-        draw_rectangle(x - PX, y - PX, 2.0 * PX, 2.0 * PX, pal::FIRE_DEEP); // ember glow
+        draw_rectangle(x + ox - PX, y + oy - PX, 2.0 * PX, 2.0 * PX, pal::FIRE_DEEP); // ember glow
     }
-    draw_circle_lines(x, y, rad, PX, pal::CHAR);
 }
 
 /// Deterministic 0..1 hash for discrete, repeatable flicker.
@@ -230,24 +508,36 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
     let cell = 4.0 * PX;
     let frame = (get_time() * 9.0).floor() as f32;
     let grow = (t / 0.45).clamp(0.4, 1.0);
-    let xl = snap_cell(24.0 * PX, cell);
-    let xr = snap_cell(RW - 24.0 * PX, cell);
+    let xl = snap_cell(20.0 * PX, cell);
+    let xr = snap_cell(RW - 20.0 * PX, cell);
     let base = snap_cell(PANEL_TOP + 2.0 * PX, cell);
     let window_h = PANEL_TOP - TOP_FRAME_H;
     let mid = (xl + xr) * 0.5;
     let halfw = ((xr - xl) * 0.5).max(cell);
 
+    // Roaring base glow: big translucent discs of firelight washing up the
+    // windscreen, pulsing on the flicker clock so the whole scene throbs orange.
+    let pulse = 0.8 + 0.2 * whash(0.0, frame);
+    for (rr, col, a) in [
+        (150.0 * PX, pal::FIRE_DEEP, 0.30f32),
+        (110.0 * PX, pal::EXP_OUTER, 0.26),
+        (66.0 * PX, pal::EXP_MID, 0.22),
+    ] {
+        let c = Color::new(col.r, col.g, col.b, a * grow);
+        blocky_disc(mid, base - 6.0 * PX, rr * pulse * grow, c, 6.0 * PX);
+    }
+
     let cols = (((xr - xl) / cell) as i32).max(1);
     for ci in 0..cols {
         let x = xl + ci as f32 * cell;
         let edge = ((x - mid).abs() / halfw).clamp(0.0, 1.0);
-        let envelope = (1.0 - edge * edge).max(0.14); // mound: tall center, low edges
+        let envelope = (1.0 - edge * edge).max(0.16); // mound: tall center, low edges
         let flick = whash(ci as f32, frame); // fast per-frame flicker
         let slow = whash(ci as f32 * 1.7 + 5.0, (frame * 0.4).floor()); // slower body
-        // Flame height for this tongue (never below a floor so the base stays solid).
-        let flame_h = (window_h * grow * (0.4 + 0.6 * envelope) * (0.72 + 0.4 * slow + 0.22 * flick))
-            .max(window_h * 0.3 * grow)
-            .min(window_h + 12.0 * PX);
+        // Taller tongues now reach up into the windscreen and overshoot the frame.
+        let flame_h = (window_h * grow * (0.6 + 0.7 * envelope) * (0.8 + 0.4 * slow + 0.24 * flick))
+            .max(window_h * 0.42 * grow)
+            .min(window_h + 40.0 * PX);
         let top_y = base - flame_h;
         let total = ((base - top_y) / cell).max(1.0);
         let mut y = base;
@@ -255,29 +545,62 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
         while y > top_y {
             let frac = cc / total; // 0 at base .. 1 at the tip
             let sp = whash(ci as f32 * 3.0 + cc, frame);
-            let col = if frac > 0.86 {
-                if sp > 0.4 { pal::EXP_CORE } else { pal::EXP_MID } // white-hot tip
+            let (col, a) = if frac > 0.92 {
+                (pal::EXP_MID, 0.55) // wispy translucent tip — glass shows through
+            } else if frac > 0.84 {
+                (if sp > 0.4 { pal::EXP_CORE } else { pal::EXP_MID }, 1.0) // white-hot
             } else if frac > 0.6 {
-                pal::EXP_MID // yellow
+                (pal::EXP_MID, 1.0) // yellow
             } else if frac > 0.3 {
-                pal::EXP_OUTER // orange
+                (pal::EXP_OUTER, 1.0) // orange
             } else if sp > 0.85 {
-                pal::EXP_OUTER // flecks of orange low down
+                (pal::EXP_OUTER, 1.0) // flecks of orange low down
             } else {
-                pal::FIRE_DEEP // deep red base
+                (pal::FIRE_DEEP, 1.0) // deep red base
             };
-            draw_rectangle(x, y - cell, cell + 0.6, cell + 0.6, col);
+            draw_rectangle(x, y - cell, cell + 0.6, cell + 0.6, Color::new(col.r, col.g, col.b, a));
             y -= cell;
             cc += 1.0;
         }
     }
-    // Embers hopping up the column in discrete steps.
-    for k in 0..18u32 {
+
+    // A looming near-foreground layer: a few big, bright flame blobs climbing right
+    // in front of the pilot (large cells = close), overshooting the panel toward you.
+    let big = 8.0 * PX;
+    let near_cols = 9;
+    for ci in 0..near_cols {
+        let fx = mid + (ci as f32 - near_cols as f32 * 0.5) * big * 1.1;
+        let flick = whash(ci as f32 + 50.0, frame);
+        let h = (window_h * grow * (0.5 + 0.5 * flick) + 20.0 * PX).min(window_h + 30.0 * PX);
+        let mut y = base + 6.0 * PX; // starts just over the glareshield, in your face
+        let mut cc = 0.0;
+        let rows = (h / big).max(1.0);
+        while y > base - h {
+            let frac = cc / rows;
+            let sp = whash(ci as f32 * 2.3 + cc, frame);
+            let col = if frac > 0.8 {
+                if sp > 0.5 { pal::EXP_CORE } else { pal::EXP_MID }
+            } else if frac > 0.45 {
+                pal::EXP_MID
+            } else {
+                pal::EXP_OUTER
+            };
+            let w = big * (1.0 - frac * 0.4); // taper upward
+            draw_rectangle(fx - w * 0.5, y - big, w + 0.6, big + 0.6, Color::new(col.r, col.g, col.b, 0.92));
+            y -= big;
+            cc += 1.0;
+        }
+    }
+
+    // Embers and sparks streaming up past your face in discrete steps.
+    for k in 0..34u32 {
         let kf = k as f32;
         let ph = fract(frame * 0.11 + kf * 0.137);
         let ex = snap_cell(xl + whash(kf, 0.0) * (xr - xl), cell);
-        let ey = snap_cell(base - ph * (window_h + 24.0 * PX), cell);
-        draw_rectangle(ex, ey, cell, cell, pal::EMBER);
+        let ey = snap_cell(base - ph * (window_h + 60.0 * PX), cell);
+        let s = if whash(kf, 3.0) > 0.7 { 2.0 * PX } else { PX };
+        let c = if whash(kf, 4.0) > 0.5 { pal::EMBER } else { pal::EXP_MID };
+        draw_rectangle(ex, ey, s, s, c);
     }
 }
 
@@ -292,7 +615,7 @@ fn draw_wreck_smoke(t: f32, _ft: f32) {
     let xl = snap_cell(24.0 * PX, cell);
     let xr = snap_cell(RW - 24.0 * PX, cell);
     let topband = snap_cell(TOP_FRAME_H, cell);
-    let reach = (PANEL_TOP - TOP_FRAME_H) * 0.62; // smoke occupies the upper ~60%
+    let reach = (PANEL_TOP - TOP_FRAME_H) * 0.42; // smoke hugs the top, leaving the cracked glass visible
     let cols = (((xr - xl) / cell) as i32).max(1);
     // Billows are clusters of columns (~4 cells wide) that share a shade and a
     // height, so the bank reads as rolling lumps instead of a checkerboard.
@@ -772,98 +1095,90 @@ fn draw_gunsight() {
 /// trigger when the guns fire, and the thumb punches the red button on a missile
 /// launch. Purely a visual read-out of what you're doing with the controls.
 fn draw_control_stick(g: &Game) {
-    // Read live stick input for the lean (banking/yaw and pitch).
-    let left = is_key_down(KeyCode::A) || is_key_down(KeyCode::Left);
-    let right = is_key_down(KeyCode::D) || is_key_down(KeyCode::Right);
-    let nose_up = is_key_down(KeyCode::W) || is_key_down(KeyCode::Up);
-    let nose_dn = is_key_down(KeyCode::S) || is_key_down(KeyCode::Down);
-    let lean = (right as i32 - left as i32) as f32; // -1..1
-    let bob = (nose_dn as i32 - nose_up as i32) as f32; // pull back = toward you (down)
-
-    let firing = is_key_down(KeyCode::Space);
+    // A bare MiG-15 control column rising from the floor at bottom-center: rubber
+    // boot, a shaded metal shaft, and a detailed pistol grip with a gun trigger,
+    // a fire button, a trim coolie-hat and a launch button. It tilts with your
+    // input (lean left/right, pull back = toward you) so it reads as live.
+    let lean = g.stick_x.clamp(-1.0, 1.0);
+    let pull = g.stick_y.clamp(-1.0, 1.0);
+    let firing = g.firing;
     let missile = g.missile_t > 0.0;
 
-    // Your right hand on the grip, seen over your own knee: a bare forearm comes
-    // up steeply from the bottom-right, the fist wraps the (hidden) grip, and only
-    // the grip's button head peeks out between thumb and fingers. It leans with
-    // your input. The hand is foreshortened — big and near, arm receding below.
-    let hx = CX + 2.0 * PX + lean * 12.0 * PX; // back-of-hand center
-    let hy = RH - 50.0 * PX + bob * 5.0 * PX;
+    let base = vec2(CX, RH + 8.0 * PX); // enters through the floor, bottom-center
+    let grip_c = vec2(CX + lean * 22.0 * PX, RH - 56.0 * PX + pull * 8.0 * PX);
+    // Grip basis: tilts with lean so the whole column banks with the stick.
+    let ang = lean * 0.26;
+    let up = vec2(ang.sin(), -ang.cos());
+    let rt = vec2(-up.y, up.x); // grip "right"
+    let p = |lx: f32, ly: f32| grip_c + rt * lx + up * ly;
 
-    // ---- Forearm: a tapered bare arm from the lower-right up to the wrist ----
-    let wrist = vec2(hx + 7.0 * PX, hy + 20.0 * PX);
-    let elbow = vec2(CX + 80.0 * PX, RH + 26.0 * PX); // enters below the frame, right of center
-    let dir = (wrist - elbow).normalize();
-    let perp = vec2(-dir.y, dir.x);
-    // The arm itself (wide at the elbow, narrowing to the wrist).
-    limb(elbow, 32.0 * PX, wrist, 22.0 * PX, pal::SKIN);
-    limb(elbow - perp * 10.0 * PX, 7.0 * PX, wrist - perp * 7.0 * PX, 4.0 * PX, pal::SKIN_HI); // lit top edge
-    limb(elbow + perp * 11.0 * PX, 9.0 * PX, wrist + perp * 7.0 * PX, 5.0 * PX, pal::SKIN_DK); // shaded underside
-    // A flight-suit cuff at the very bottom edge so the arm isn't sliced off flat.
-    let cuff = elbow + dir * 24.0 * PX;
-    limb(elbow - dir * 6.0 * PX, 34.0 * PX, cuff, 30.0 * PX, pal::CONSOLE_DK);
-    limb(cuff, 30.0 * PX, cuff + dir * 4.0 * PX, 29.0 * PX, pal::CONSOLE); // cuff rim
+    // ---- Shaft: a tapered steel column from the boot up to the grip ----
+    let shaft_top = grip_c - up * 12.0 * PX;
+    limb(base, 11.0 * PX, shaft_top, 7.0 * PX, pal::JET_MID); // body
+    limb(base + vec2(-3.0 * PX, 0.0), 2.5 * PX, shaft_top + rt * -2.0 * PX, 1.5 * PX, pal::JET_LIGHT); // lit edge
+    limb(base + vec2(3.5 * PX, 0.0), 3.0 * PX, shaft_top + rt * 2.0 * PX, 2.0 * PX, pal::JET_DARK); // shaded edge
 
-    // ---- Grip head welded into the top of the fist, button cluster on its face ----
-    let gx = hx - 2.0 * PX;
-    let gy = hy - 20.0 * PX;
-    draw_rectangle(gx - 8.0 * PX, gy, 16.0 * PX, 16.0 * PX, pal::STICK_GRIP); // black grip head
-    draw_rectangle(gx - 8.0 * PX, gy, 16.0 * PX, 2.0 * PX, pal::CANOPY_EDGE); // top bevel
-    draw_rectangle(gx - 8.0 * PX, gy, 2.0 * PX, 16.0 * PX, pal::REFLECTOR_SPECK);
-    // Fire button (lights on cannon fire) + a decorative coolie hat.
-    let gun_c = if firing { pal::MUZZLE } else { pal::SWITCH_RED };
-    draw_rectangle(gx - 5.0 * PX, gy + 3.0 * PX, 4.0 * PX, 4.0 * PX, gun_c);
-    draw_rectangle(gx + 1.0 * PX, gy + 3.0 * PX, 4.0 * PX, 4.0 * PX, pal::ARC_GREEN);
-
-    // ---- Back of the right hand: a rounded, contoured block, knuckles up ----
-    let fx = hx - 13.0 * PX;
-    let fy = hy - 8.0 * PX;
-    let fw = 26.0 * PX;
-    let fh = 26.0 * PX;
-    draw_rectangle(fx, fy, fw, fh, pal::SKIN);
-    // Round the corners so it isn't a flat brick.
-    draw_circle(fx + 5.0 * PX, fy + 4.0 * PX, 5.0 * PX, pal::SKIN);
-    draw_circle(fx + fw - 5.0 * PX, fy + 4.0 * PX, 5.0 * PX, pal::SKIN);
-    draw_circle(fx + 5.0 * PX, fy + fh - 5.0 * PX, 5.0 * PX, pal::SKIN);
-    draw_circle(fx + fw - 5.0 * PX, fy + fh - 5.0 * PX, 5.0 * PX, pal::SKIN);
-    // Form: shadow on the finger (left) side and underside, light down the back.
-    draw_rectangle(fx, fy + 3.0 * PX, 3.0 * PX, fh - 6.0 * PX, pal::SKIN_DK);
-    draw_rectangle(fx + 6.0 * PX, fy + 2.0 * PX, 4.0 * PX, fh - 6.0 * PX, pal::SKIN_HI); // back-of-hand sheen
-    draw_rectangle(fx + 4.0 * PX, fy + fh - 4.0 * PX, fw - 8.0 * PX, 3.0 * PX, pal::SKIN_DK);
-    // Knuckle ridge across the top, each knuckle with a tendon down the back.
-    for i in 0..4 {
-        let kx = fx + 4.0 * PX + i as f32 * 6.0 * PX;
-        draw_circle(kx, fy + 2.0 * PX, 2.5 * PX, pal::SKIN_HI); // knuckle bump
-        draw_rectangle(kx - 0.5 * PX, fy + 5.0 * PX, PX, fh - 12.0 * PX, pal::SKIN_DK); // tendon
+    // ---- Rubber boot / gaiter where the shaft passes through the floor ----
+    for k in 0..4 {
+        let fy = RH - k as f32 * 7.0 * PX;
+        let w = (26.0 - k as f32 * 4.0) * PX;
+        draw_rectangle(CX - w * 0.5 + lean * k as f32 * 2.0 * PX, fy - 5.0 * PX, w, 5.0 * PX, if k % 2 == 0 { pal::CONSOLE_DK } else { pal::CONSOLE });
     }
 
-    // ---- Fingers curling over the FRONT (left) of the grip, foreshortened ----
-    // Top segment is the index finger; it curls tighter and sparks the cannon on
-    // fire. Lower fingers are the ones nearer you, drawn a touch larger.
-    for i in 0..4 {
-        let seg_y = fy + 2.0 * PX + i as f32 * 6.0 * PX;
-        let w = 9.0 * PX + i as f32 * 0.6 * PX; // nearer (lower) fingers read bigger
-        let curl = if firing && i == 0 { 3.0 * PX } else { 0.0 };
-        draw_rectangle(fx - 6.0 * PX + curl, seg_y, w, 5.0 * PX, pal::SKIN);
-        draw_rectangle(fx - 6.0 * PX + curl, seg_y, w, PX, pal::SKIN_HI);
-        draw_rectangle(fx - 6.0 * PX + curl, seg_y + 4.0 * PX, w, PX, pal::SKIN_DK); // crease between fingers
-        draw_circle(fx - 6.0 * PX + curl, seg_y + 2.5 * PX, 2.5 * PX, pal::SKIN); // rounded fingertip
+    // ---- Metal collar at the base of the grip ----
+    let col_a = p(-9.0 * PX, -15.0 * PX);
+    let col_b = p(9.0 * PX, -15.0 * PX);
+    let col_c = p(9.0 * PX, -10.0 * PX);
+    let col_d = p(-9.0 * PX, -10.0 * PX);
+    quad2(col_a, col_b, col_c, col_d, pal::JET_LIGHT);
+
+    // ---- Grip body: a rounded black pistol grip (tilted quad) ----
+    let g_tl = p(-9.0 * PX, 16.0 * PX);
+    let g_tr = p(9.0 * PX, 16.0 * PX);
+    let g_br = p(8.0 * PX, -11.0 * PX);
+    let g_bl = p(-8.0 * PX, -11.0 * PX);
+    quad2(g_tl, g_tr, g_br, g_bl, pal::STICK_GRIP);
+    // Rounded top cap.
+    draw_circle(p(-4.0 * PX, 16.0 * PX).x, p(-4.0 * PX, 16.0 * PX).y, 5.0 * PX, pal::STICK_GRIP);
+    draw_circle(p(4.0 * PX, 16.0 * PX).x, p(4.0 * PX, 16.0 * PX).y, 5.0 * PX, pal::STICK_GRIP);
+    // Form shading: lit left edge, dark right edge.
+    quad2(p(-9.0 * PX, 15.0 * PX), p(-6.0 * PX, 15.0 * PX), p(-5.0 * PX, -9.0 * PX), p(-8.0 * PX, -9.0 * PX), pal::CANOPY_EDGE);
+    quad2(p(6.0 * PX, 15.0 * PX), p(9.0 * PX, 15.0 * PX), p(8.0 * PX, -9.0 * PX), p(5.0 * PX, -9.0 * PX), pal::REFLECTOR_SPECK);
+    // Finger grooves across the front.
+    for k in 0..3 {
+        let gy = 8.0 * PX - k as f32 * 7.0 * PX;
+        draw_line(p(-8.0 * PX, gy).x, p(-8.0 * PX, gy).y, p(8.0 * PX, gy).x, p(8.0 * PX, gy).y, PX, pal::REFLECTOR);
     }
+
+    // ---- Gun trigger on the lower front of the grip (reddens + kicks on fire) ----
+    let trig_c = if firing { pal::MUZZLE } else { pal::LEVER };
+    let tkick = if firing { 2.0 * PX } else { 0.0 };
+    quad2(p(-12.0 * PX + tkick, 2.0 * PX), p(-8.0 * PX, 4.0 * PX), p(-8.0 * PX, -4.0 * PX), p(-12.0 * PX + tkick, -4.0 * PX), trig_c);
     if firing {
-        draw_rectangle(fx - 9.0 * PX, fy + PX, 4.0 * PX, 4.0 * PX, pal::MUZZLE); // cannon spark at the index finger
+        draw_circle(p(-13.0 * PX, -1.0 * PX).x, p(-13.0 * PX, -1.0 * PX).y, 2.0 * PX, pal::MUZZLE); // spark
     }
 
-    // ---- Thumb up the near (right) side, pressing the top button on a launch ----
-    let msl_c = if missile { pal::MUZZLE } else { pal::SWITCH_RED };
-    draw_rectangle(hx + 6.0 * PX, hy - 17.0 * PX, 7.0 * PX, 5.0 * PX, msl_c); // missile button
-    let press = if missile { 3.0 * PX } else { 0.0 };
-    let tx = hx + 6.0 * PX;
-    let ty = hy - 12.0 * PX + press;
-    let th = 16.0 * PX - press;
-    draw_rectangle(tx, ty, 9.0 * PX, th, pal::SKIN);
-    draw_circle(tx + 4.5 * PX, ty + 1.0 * PX, 4.5 * PX, pal::SKIN); // rounded thumb tip
-    draw_rectangle(tx, ty, 9.0 * PX, PX, pal::SKIN_HI);
-    draw_rectangle(tx + 7.0 * PX, ty, 2.0 * PX, th, pal::SKIN_DK); // outer thumb shade
+    // ---- Top of the grip: fire button, trim coolie-hat, launch button ----
+    // Red thumb fire button (lights yellow while the cannons fire).
+    let fire_c = if firing { pal::MUZZLE } else { pal::SWITCH_RED };
+    let fb = p(-4.0 * PX, 11.0 * PX);
+    draw_rectangle(fb.x - 2.0 * PX, fb.y - 2.0 * PX, 4.0 * PX, 4.0 * PX, fire_c);
+    // Trim "coolie hat": a small dark 4-way switch.
+    let hat = p(4.0 * PX, 12.0 * PX);
+    draw_rectangle(hat.x - 2.5 * PX, hat.y - 1.0 * PX, 5.0 * PX, 2.0 * PX, pal::JET_DARK);
+    draw_rectangle(hat.x - 1.0 * PX, hat.y - 2.5 * PX, 2.0 * PX, 5.0 * PX, pal::JET_DARK);
+    draw_rectangle(hat.x - PX, hat.y - PX, 2.0 * PX, 2.0 * PX, pal::JET_MID);
+    // Missile launch button on the very top (lights on launch, depresses).
+    let msl_c = if missile { pal::MUZZLE } else { pal::ARC_GREEN };
+    let press = if missile { 1.5 * PX } else { 0.0 };
+    let mb = p(0.0, 17.0 * PX - press);
+    draw_rectangle(mb.x - 3.0 * PX, mb.y - 2.0 * PX, 6.0 * PX, 4.0 * PX, msl_c);
+}
+
+/// A filled quad (two triangles) from four corner points.
+fn quad2(a: Vec2, b: Vec2, c: Vec2, d: Vec2, col: Color) {
+    draw_triangle(a, b, c, col);
+    draw_triangle(a, c, d, col);
 }
 
 /// A tapered limb segment: a quad from a base point of width `wb` to a tip point
@@ -920,21 +1235,35 @@ fn fract(v: f32) -> f32 {
 /// Engine/airframe smoke streaming back over the canopy as you're shot up.
 fn draw_damage_smoke(g: &Game) {
     use layout::*;
-    let intensity = g.dmg.engine.max(((50.0 - g.hp).max(0.0) / 50.0) * 0.7);
+    // Engine damage, a fuel fire, or a badly bleeding hull all stream smoke; a fuel
+    // fire makes it thick and black with flame licking off the nose.
+    let intensity = g.dmg.engine.max(g.dmg.fuel).max(((50.0 - g.hp).max(0.0) / 50.0) * 0.7);
     if intensity < 0.05 {
         return;
     }
+    let fire = g.dmg.fuel;
     let t = get_time() as f32;
-    let puffs = (3.0 + intensity * 10.0) as i32;
+    let puffs = (3.0 + intensity * 14.0) as i32;
     for i in 0..puffs {
         let life = (t * 0.5 + i as f32 * 0.31).rem_euclid(1.0); // nose -> top
         let sway = (t * 0.8 + i as f32).sin() * 30.0 * PX;
         let x = CX + sway + (i as f32 - puffs as f32 * 0.5) * 4.0 * PX;
         let y = PANEL_TOP - life * (PANEL_TOP - 6.0 * PX);
         let sz = (3.0 + life * 12.0) * PX;
-        let a = (1.0 - life) * 0.45 * intensity;
-        let c = if (i & 1) == 0 { pal::SMOKE_DARK } else { pal::SMOKE_LIGHT };
+        let a = (1.0 - life) * (0.45 + 0.4 * fire) * intensity;
+        // A fuel fire sooties the smoke much darker.
+        let c = if fire > 0.4 {
+            if (i & 1) == 0 { pal::CHAR } else { pal::SMOKE_DARK }
+        } else if (i & 1) == 0 {
+            pal::SMOKE_DARK
+        } else {
+            pal::SMOKE_LIGHT
+        };
         draw_rectangle(x - sz * 0.5, y - sz * 0.5, sz, sz, Color::new(c.r, c.g, c.b, a));
+        // Flame flicker at the base of the smoke column when fuel is burning.
+        if fire > 0.3 && life < 0.3 && (fract((i as f32 + (t * 9.0).floor()) * 12.9) > 0.5) {
+            draw_rectangle(x - sz * 0.3, y, sz * 0.6, sz * 0.8, pal::EXP_OUTER);
+        }
     }
 }
 

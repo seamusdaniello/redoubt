@@ -9,10 +9,10 @@ use crate::game::Game;
 use crate::palette as pal;
 use macroquad::prelude::*;
 
-const HALF_W: f32 = 42.0; // runway half-width (meters)
-const Z_NEAR: f32 = -260.0; // behind the start line
-const Z_FAR: f32 = 3600.0;
-const SEG: f32 = 90.0; // segment length for the recede-correct fill
+const HALF_W: f32 = 38.0; // runway half-width (meters)
+const Z_NEAR: f32 = -220.0; // behind the start line
+const Z_FAR: f32 = 1700.0; // runway end (shorter — it read as an endless road before)
+const SEG: f32 = 80.0; // segment length for the recede-correct fill
 
 fn proj(g: &Game, x: f32, z: f32) -> Option<(f32, f32)> {
     let p = vec3(x, GROUND_Y, z) - g.pos;
@@ -30,12 +30,85 @@ fn quad(a: Option<(f32, f32)>, b: Option<(f32, f32)>, c: Option<(f32, f32)>, d: 
     }
 }
 
+fn tri(a: Option<(f32, f32)>, b: Option<(f32, f32)>, c: Option<(f32, f32)>, col: Color) {
+    if let (Some(a), Some(b), Some(c)) = (a, b, c) {
+        draw_triangle(vec2(a.0, a.1), vec2(b.0, b.1), vec2(c.0, c.1), col);
+    }
+}
+
+/// A flat ground slab (apron / taxiway / pad), filled in recede-correct strips so
+/// perspective stays right as it recedes.
+fn slab(g: &Game, x0: f32, x1: f32, z0: f32, z1: f32, col: Color) {
+    let mut z = z0;
+    while z < z1 {
+        let z2 = (z + SEG).min(z1);
+        quad(proj(g, x0, z), proj(g, x1, z), proj(g, x1, z2), proj(g, x0, z2), col);
+        z = z2;
+    }
+}
+
+/// A parked MiG-15 seen from above: swept wings, fuselage, tailplane and a red
+/// star, drawn flat on the ramp. `ang` is its heading (0 = nose toward +Z).
+fn parked_mig(g: &Game, cx: f32, cz: f32, ang: f32) {
+    let (s, c) = ang.sin_cos();
+    let p = |lx: f32, lz: f32| proj(g, cx + lx * c + lz * s, cz - lx * s + lz * c);
+    // Swept wings (root forward, tips raked back).
+    tri(p(0.0, 1.5), p(-5.5, -3.5), p(-0.8, -2.0), pal::JET_DARK);
+    tri(p(0.0, 1.5), p(5.5, -3.5), p(0.8, -2.0), pal::JET_DARK);
+    // Fuselage: nose to tail.
+    quad(p(-0.9, 6.0), p(0.9, 6.0), p(1.0, -5.0), p(-1.0, -5.0), pal::JET_MID);
+    // Nose cone + canopy glint.
+    tri(p(-0.9, 6.0), p(0.9, 6.0), p(0.0, 7.3), pal::JET_LIGHT);
+    quad(p(-0.7, 3.5), p(0.7, 3.5), p(0.7, 1.0), p(-0.7, 1.0), pal::CANOPY);
+    // Tailplane + fin.
+    quad(p(-2.6, -3.6), p(2.6, -3.6), p(2.6, -4.6), p(-2.6, -4.6), pal::JET_DARK);
+    quad(p(-0.5, -3.2), p(0.5, -3.2), p(0.5, -5.2), p(-0.5, -5.2), pal::JET_LIGHT);
+    // Red star on each wing.
+    tri(p(-3.2, -1.6), p(-3.8, -2.6), p(-2.6, -2.6), pal::SOVIET_RED);
+    tri(p(3.2, -1.6), p(3.8, -2.6), p(2.6, -2.6), pal::SOVIET_RED);
+}
+
+/// An open-topped blast revetment: three low concrete walls (a U) sheltering a jet.
+fn revetment(g: &Game, base: Vec3) {
+    let b = vec3(base.x, GROUND_Y, base.z);
+    box_billboard(g, b + vec3(-14.0, 0.0, 0.0), 4.0, 7.0, pal::BLDG_DK, pal::BLDG); // left wall
+    box_billboard(g, b + vec3(14.0, 0.0, 0.0), 4.0, 7.0, pal::BLDG_DK, pal::BLDG); // right wall
+    box_billboard(g, b + vec3(0.0, 0.0, -16.0), 30.0, 7.0, pal::BLDG_DK, pal::BLDG); // back wall
+    parked_mig(g, base.x, base.z, 0.0);
+}
+
+/// An early-warning radar: a lattice mast topped by a tilted dish that sweeps.
+fn radar(g: &Game, base: Vec3) {
+    if let Some((bx, top, sw, _sh)) = box_billboard(g, base, 6.0, 40.0, pal::BLDG_DK, pal::BLDG) {
+        // Slow-sweeping parabolic dish as a tilted parallelogram.
+        let t = get_time() as f32;
+        let w = sw * 3.2;
+        let tilt = (t * 0.7).sin() * w * 0.3;
+        draw_triangle(vec2(bx - w * 0.5, top - 5.0 * PX), vec2(bx + w * 0.5 + tilt, top - 9.0 * PX), vec2(bx + w * 0.5, top + 3.0 * PX), pal::ICE_MID);
+        draw_triangle(vec2(bx - w * 0.5, top - 5.0 * PX), vec2(bx - w * 0.5 + tilt, top - 11.0 * PX), vec2(bx + w * 0.5 + tilt, top - 9.0 * PX), pal::ICE_HI);
+    }
+}
+
+/// A small ground vehicle (fuel bowser / truck) as a stubby block.
+fn vehicle(g: &Game, base: Vec3, col: Color) {
+    box_billboard(g, base, 5.0, 3.2, col, pal::BLDG_LIT);
+}
+
 pub fn draw(g: &Game) {
     // Skip entirely once we've flown clear of the field (keeps it a one-time sight).
     if (g.pos - vec3(0.0, g.pos.y, 0.0)).length() > 9000.0 {
         return;
     }
 
+    // Plowed snow berms banked up along both runway edges (drawn first, underneath).
+    slab(g, -HALF_W - 9.0, -HALF_W, Z_NEAR, Z_FAR, pal::ICE_HI);
+    slab(g, HALF_W, HALF_W + 9.0, Z_NEAR, Z_FAR, pal::ICE_HI);
+
+    // Apron / parking ramp off the left side, and a taxiway linking it to the strip.
+    slab(g, -215.0, -58.0, 230.0, 780.0, pal::ASPHALT_EDGE);
+    slab(g, -58.0, -HALF_W, 470.0, 560.0, pal::ASPHALT_EDGE); // taxiway neck
+
+    // The runway itself.
     let mut z = Z_NEAR;
     let mut i = 0;
     while z < Z_FAR {
@@ -65,33 +138,67 @@ pub fn draw(g: &Game) {
         i += 1;
     }
 
-    // Threshold bars across the near end.
-    for k in -3..=3 {
-        let x = k as f32 * 10.0;
-        quad(proj(g, x - 3.0, 10.0), proj(g, x + 3.0, 10.0), proj(g, x + 3.0, 60.0), proj(g, x - 3.0, 60.0), pal::RWY_LINE);
+    // --- Runway markings ---
+    // Longitudinal "piano key" threshold bars at the near end.
+    for k in -4..=4 {
+        if k == 0 {
+            continue;
+        }
+        let x = k as f32 * 7.0;
+        quad(proj(g, x - 2.5, 10.0), proj(g, x + 2.5, 10.0), proj(g, x + 2.5, 70.0), proj(g, x - 2.5, 70.0), pal::RWY_LINE);
+    }
+    // Aiming-point blocks (two fat bars) at the touchdown point.
+    for s in [-9.0f32, 9.0] {
+        quad(proj(g, s - 4.0, 300.0), proj(g, s + 4.0, 300.0), proj(g, s + 4.0, 380.0), proj(g, s - 4.0, 380.0), pal::RWY_LINE);
+    }
+    // Touchdown-zone stripe pairs at a couple of stations.
+    for zz in [160.0f32, 230.0, 440.0] {
+        for s in [-20.0f32, 14.0] {
+            quad(proj(g, s, zz), proj(g, s + 6.0, zz), proj(g, s + 6.0, zz + 26.0), proj(g, s, zz + 26.0), pal::RWY_LINE);
+        }
     }
 
-    // Buildings alongside the strip: a tall control tower and a row of hangars.
-    tower(g, vec3(95.0, GROUND_Y, 420.0));
-    hangar(g, vec3(-95.0, GROUND_Y, 300.0));
-    hangar(g, vec3(-98.0, GROUND_Y, 560.0));
-    hangar(g, vec3(100.0, GROUND_Y, 760.0));
-    // Fuel tanks.
-    for z in [230.0f32, 270.0] {
-        tank(g, vec3(-150.0, GROUND_Y, z));
+    // --- Parked aircraft on the apron (rows), plus two blast revetments ---
+    let rows = [300.0f32, 400.0, 500.0, 620.0, 720.0];
+    for (r, &pz) in rows.iter().enumerate() {
+        for cnear in 0..2 {
+            let px = -90.0 - cnear as f32 * 58.0;
+            let ang = 0.15 * ((r + cnear) as f32 % 3.0 - 1.0); // slight varied heading
+            parked_mig(g, px, pz, ang);
+        }
     }
+    revetment(g, vec3(-175.0, GROUND_Y, 850.0));
+    revetment(g, vec3(-120.0, GROUND_Y, 940.0));
 
-    // A few Soviet flags around the base itself — the entrance, the control
-    // tower and the hangars — rather than lining the active runway (which would
-    // be an obstruction). Still the first thing you see on the scramble.
+    // --- Buildings: a real base cluster ---
+    tower(g, vec3(95.0, GROUND_Y, 430.0)); // control tower by the strip
+    radar(g, vec3(165.0, GROUND_Y, 650.0)); // early-warning radar
+    // A row of hangars behind the apron.
+    for (k, &hz) in [320.0f32, 470.0, 620.0, 770.0].iter().enumerate() {
+        hangar(g, vec3(-250.0 - (k % 2) as f32 * 6.0, GROUND_Y, hz));
+    }
+    // Barracks / ops blocks.
+    tower(g, vec3(135.0, GROUND_Y, 250.0)); // squat admin block (reuse tower shape, short)
+    hangar(g, vec3(-250.0, GROUND_Y, 900.0));
+    hangar(g, vec3(150.0, GROUND_Y, 870.0));
+    // Fuel farm: a cluster of storage tanks.
+    for zz in [195.0f32, 230.0, 265.0, 300.0] {
+        tank(g, vec3(-150.0, GROUND_Y, zz));
+    }
+    // Ground vehicles on the apron and taxiway.
+    vehicle(g, vec3(-70.0, GROUND_Y, 520.0), pal::BLDG);
+    vehicle(g, vec3(-120.0, GROUND_Y, 360.0), pal::BLDG_DK);
+    vehicle(g, vec3(-150.0, GROUND_Y, 330.0), pal::SWITCH_RED); // fuel bowser by the tanks
+
+    // Soviet flags around the base — entrance gate, tower, hangars, apron.
     let light = crate::terrain::day_light(g.clock);
     flag_post(g, vec3(-26.0, GROUND_Y, 44.0), 20.0, 1, light); // entrance gate pair
     flag_post(g, vec3(26.0, GROUND_Y, 44.0), 20.0, 2, light);
-    flag_post(g, vec3(78.0, GROUND_Y, 405.0), 26.0, 3, light); // flanking the tower
-    flag_post(g, vec3(112.0, GROUND_Y, 405.0), 26.0, 4, light);
-    flag_post(g, vec3(-114.0, GROUND_Y, 300.0), 18.0, 5, light); // by the hangars
-    flag_post(g, vec3(-118.0, GROUND_Y, 560.0), 18.0, 6, light);
-    flag_post(g, vec3(120.0, GROUND_Y, 760.0), 18.0, 7, light);
+    flag_post(g, vec3(78.0, GROUND_Y, 415.0), 26.0, 3, light); // flanking the tower
+    flag_post(g, vec3(112.0, GROUND_Y, 415.0), 26.0, 4, light);
+    flag_post(g, vec3(-60.0, GROUND_Y, 250.0), 18.0, 5, light); // apron edge
+    flag_post(g, vec3(-60.0, GROUND_Y, 760.0), 18.0, 6, light);
+    flag_post(g, vec3(150.0, GROUND_Y, 650.0), 22.0, 7, light); // by the radar
 
     // Severomorsk is under attack — US strikes walk across the field while Soviet
     // AAA throws flak and tracers up at them.

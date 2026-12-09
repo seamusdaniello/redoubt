@@ -183,21 +183,37 @@ pub fn draw_controls(sens: f32) {
     text_center("CONTROLS", 48.0 * PX, 1.0 * PX, pal::GOLD_DK);
 
     let lines = [
-        "WASD / ARROWS   STEER",
-        "SHIFT + L/R     ROLL (DODGE)",
-        "SPACE           GUNS",
-        "M               MISSILE",
-        "T               TIME OF DAY",
-        "F               FULLSCREEN",
-        "- / =           SENSITIVITY",
+        "KEYBOARD",
+        "  A/D or L/R      ROLL (BANK)",
+        "  W / S           PITCH (INVERTED)",
+        "  BANK + PULL     = TURN",
+        "  SHIFT           FULL THROTTLE",
+        "  CTRL or B       AIR BRAKE",
+        "  SPACE           GUNS",
+        "  M               MISSILE",
+        "  T / Y           TIME / WEATHER",
+        "  F   - / =       FULLSCR / SENS",
+        "",
+        "GAMEPAD  (PS5 DUALSENSE)",
+        "  LEFT STICK      ROLL / PITCH",
+        "  L1 / R1         ROLL (BANK)",
+        "  CIRCLE / SQUARE THROTTLE / BRAKE",
+        "  R2 / CROSS      GUNS",
+        "  L2 / TRIANGLE   MISSILE",
+        "  OPTIONS         MENU",
     ];
-    let mut y = 76.0 * PX;
+    let mut y = 66.0 * PX;
     for l in lines {
-        draw_text(l, 40.0 * PX, y, 7.0 * PX, pal::GOLD_HI);
-        y += 17.0 * PX;
+        let col = if l.chars().next().map_or(false, |c| c != ' ') && !l.is_empty() {
+            pal::GOLD // section headers
+        } else {
+            pal::GOLD_HI
+        };
+        draw_text(l, 40.0 * PX, y, 7.0 * PX, col);
+        y += 13.0 * PX;
     }
-    text_center(&format!("STEERING SENSITIVITY  {:.1}", sens), 200.0 * PX, 1.0 * PX, pal::GOLD_HI);
-    text_center("PRESS ENTER OR ESC TO RETURN", 214.0 * PX, 1.0 * PX, pal::GOLD);
+    text_center(&format!("STEERING SENSITIVITY  {:.1}", sens), y + 6.0 * PX, 1.0 * PX, pal::GOLD_HI);
+    text_center("PRESS ENTER OR ESC TO RETURN", y + 20.0 * PX, 1.0 * PX, pal::GOLD);
 }
 
 /// Red field, vignette, and the big background emblem + star. Shared by screens.

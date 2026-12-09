@@ -5,17 +5,27 @@
 use crate::config::*;
 use macroquad::prelude::*;
 
+/// What a bogey is doing right now. The cycle is Ingress → (merge) → Extend →
+/// Reposition → Ingress, so it flies real attack passes instead of parking on you.
+#[derive(Clone, Copy, PartialEq)]
+pub enum AiState {
+    Ingress,    // boring in for a firing pass
+    Extend,     // blew past — extending away to open the range (no turn-in, no guns)
+    Reposition, // turning back around to set up the next pass
+}
+
 pub struct Enemy {
-    pub pos: Vec3,    // absolute world position (meters)
-    pub vel: Vec3,    // current velocity (m/s); its direction is the heading
-    pub target: Vec3, // world point the enemy is currently flying toward
-    pub retime: f32,  // seconds until it picks a new attack vector
-    pub speed: f32,   // cruise speed (m/s)
+    pub pos: Vec3,  // absolute world position (meters)
+    pub vel: Vec3,  // current velocity (m/s); its direction is the heading
+    pub speed: f32, // cruise speed (m/s)
     pub hp: f32,
     pub fire_cd: f32, // seconds until it next shoots at you
     pub flash: f32,   // muzzle-flash timer
     pub spark: f32,   // hit-spark timer
     pub exploding: Option<f32>, // Some(t) counts up while the wreck burns
+    pub state: AiState, // current phase of its attack cycle
+    pub state_t: f32,   // seconds spent in the current state
+    pub pass_side: f32, // which side it slices past on this pass (+1 / -1)
 }
 
 impl Enemy {
@@ -35,14 +45,15 @@ impl Enemy {
         Enemy {
             pos,
             vel: heading * speed,
-            target: player_pos,
-            retime: rand::gen_range(RETARGET_MIN, RETARGET_MAX),
             speed,
             hp: ENEMY_HP,
             fire_cd: rand::gen_range(ENEMY_FIRE_CD_MIN, ENEMY_FIRE_CD_MAX),
             flash: 0.0,
             spark: 0.0,
             exploding: None,
+            state: AiState::Ingress,
+            state_t: 0.0,
+            pass_side: if rand::gen_range(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 },
         }
     }
 

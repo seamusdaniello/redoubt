@@ -9,8 +9,8 @@ use macroquad::prelude::*;
 use std::f32::consts::TAU;
 
 pub fn draw_hud(g: &Game) {
-    // No instruments once you're dead — the wrecked cockpit tells the story.
-    if g.dead() {
+    // No instruments once the run is over — the wreck or the sinking tells it.
+    if g.over {
         return;
     }
     let big = 12.0 * PX;
@@ -38,20 +38,39 @@ pub fn draw_hud(g: &Game) {
     let mw = measure_text(&ms, None, med as u16, 1.0).width;
     draw_text(&ms, RW - mw - pad, 28.0 * PX, med, mcol);
 
+    // Throttle / air-brake annunciator under the Mach readout.
+    if g.airbrake {
+        let t = "SPD BRAKE";
+        let tw = measure_text(t, None, small as u16, 1.0).width;
+        draw_text(t, RW - tw - pad, 40.0 * PX, small, pal::HULL_WARN);
+    } else if g.boost {
+        let t = "FULL THROTTLE";
+        let tw = measure_text(t, None, small as u16, 1.0).width;
+        draw_text(t, RW - tw - pad, 40.0 * PX, small, pal::HULL_GOOD);
+    }
+
     // Time-of-day clock (top-center). "T" cycles presets.
     let clk = format!("{}  {}", crate::sky::clock_hhmm(g.clock), g.time_mode.label());
     text_center(&clk, 16.0 * PX, med, pal::HUD_DIM);
 
+    // Faux-METAR weather strip under the clock: condition, wind, temp, QNH, vis.
+    // "Y" forces the next pattern. Reds when visibility is instrument-flight low.
+    let wcol = if g.wx.vis < 1600.0 { pal::HULL_WARN } else { pal::HUD_DIM };
+    text_center(&g.wx.metar(), 27.0 * PX, 7.0 * PX, wcol);
+
     // Score + kills, survival time, wave, and missile load-out stacked down the
     // top-left under the altitude (bottom-center is the stick, bottom-left the
     // radar now).
-    let wave = (START_ENEMIES + (g.elapsed / WAVE_SECS) as usize).min(ENEMY_CAP);
+    let wave = g.wave.max(1);
+    // Jets left to down this round = still-to-scramble + those currently airborne.
+    let alive = g.enemies.iter().filter(|e| e.exploding.is_none()).count() as i32;
+    let remaining = g.wave_to_spawn + alive;
     let mins = (g.elapsed as i32) / 60;
     let secs = (g.elapsed as i32) % 60;
     draw_text(&format!("SCORE {}", g.score), pad, 30.0 * PX, small, pal::HUD_INK);
     draw_text(&format!("KILLS {}", g.kills), pad, 42.0 * PX, small, pal::HUD_DIM);
     draw_text(&format!("TIME {}:{:02}", mins, secs), pad, 54.0 * PX, small, pal::HUD_DIM);
-    draw_text(&format!("WAVE {}", wave), pad, 66.0 * PX, small, pal::HUD_DIM);
+    draw_text(&format!("WAVE {}  ({} LEFT)", wave, remaining), pad, 66.0 * PX, small, pal::HUD_DIM);
 
     let msl_col = if g.ammo_missiles > 0 { pal::HULL_GOOD } else { pal::HUD_DIM };
     let msl = if g.ammo_missiles > 0 {
@@ -60,6 +79,29 @@ pub fn draw_hud(g: &Game) {
         format!("MSL 0  [{}/{}]", g.kills % MISSILE_PER_KILLS, MISSILE_PER_KILLS)
     };
     draw_text(&msl, pad, 78.0 * PX, small, msl_col);
+
+    // Gun barrel-heat bar: fills as you hold the trigger, reddening toward the top.
+    // When it maxes out the guns lock out (OVERHEAT) until it cools back down.
+    let gbw = 44.0 * PX;
+    let gbx = pad + 26.0 * PX;
+    let gby = 86.0 * PX;
+    let heat = g.gun_heat.clamp(0.0, 1.0);
+    let heatc = if g.gun_overheated {
+        pal::HULL_BAD
+    } else if heat > 0.65 {
+        pal::HULL_WARN
+    } else {
+        pal::HULL_GOOD
+    };
+    let glabel = if g.dmg.guns >= GUNS_JAM_AT {
+        pal::HULL_BAD
+    } else {
+        pal::HUD_DIM
+    };
+    draw_text("GUN", pad, gby + 5.0 * PX, small, glabel);
+    draw_rectangle(gbx, gby, gbw, 5.0 * PX, pal::GAUGE_FACE);
+    draw_rectangle(gbx, gby, gbw * heat, 5.0 * PX, heatc);
+    draw_rectangle_lines(gbx, gby, gbw, 5.0 * PX, PX, pal::HUD_INK);
 
     // Battle-damage silhouette (bottom-right, above the hull bar): a top-view
     // plane whose parts redden as they're shot up.
@@ -86,6 +128,16 @@ pub fn draw_hud(g: &Game) {
     // way around you — including on your tail. (Bottom-center is the stick now.)
     draw_minimap(g, pad + 20.0 * PX, RH - pad - 20.0 * PX, 20.0 * PX);
 
+    // Between-round banner: the sky's been cleared, the next (bigger) wave is
+    // scrambling. Shows the round you just beat and what's inbound.
+    if g.wave_break > 0.0 {
+        text_center(&format!("WAVE {} CLEARED", g.wave.max(1)), 60.0 * PX, 16.0 * PX, pal::HULL_GOOD);
+        let next = wave_size(g.wave + 1);
+        if (get_time() * 3.0) as i32 % 2 == 0 {
+            text_center(&format!("WAVE {} INBOUND - {} BOGEYS", g.wave + 1, next), 76.0 * PX, 12.0 * PX, pal::HUD_INK);
+        }
+    }
+
     // Low-altitude warning: flashes near the deck (only in free flight — not
     // during the scramble climb or the final dive).
     if g.airborne_combat() && g.altitude() < LOW_ALT_WARN && (get_time() * 4.0) as i32 % 2 == 0 {
@@ -102,6 +154,72 @@ pub fn draw_hud(g: &Game) {
         }
         if g.altitude() > SERVICE_CEILING && (get_time() * 3.0) as i32 % 2 == 0 {
             text_center("SERVICE CEILING", 82.0 * PX, 11.0 * PX, pal::HULL_WARN);
+        }
+        // Flying too high: engine flameout and the pilot starving for oxygen.
+        if g.flameout && blink {
+            text_center("FLAMEOUT - DIVE TO RELIGHT", 118.0 * PX, 12.0 * PX, pal::HULL_BAD);
+        }
+        if g.blacked_out {
+            text_center("BLACKED OUT", 132.0 * PX, 16.0 * PX, pal::HULL_BAD);
+        } else if g.hypoxia > 0.3 && blink {
+            text_center("HYPOXIA - DESCEND", 132.0 * PX, 12.0 * PX, pal::HULL_WARN);
+        }
+        // Guns cooked: barrels locked out until they cool back down.
+        if g.gun_overheated && blink {
+            text_center("GUNS OVERHEAT", 146.0 * PX, 12.0 * PX, pal::HULL_BAD);
+        }
+        // Whiteout: snow-and-overcast over the white deck erases the horizon.
+        if g.wx.whiteout() > 0.75 && (get_time() * 3.0) as i32 % 2 == 0 {
+            text_center("WHITEOUT", 96.0 * PX, 12.0 * PX, pal::HULL_WARN);
+        }
+        // Battle-damage callouts, stacked down the left under the load-out.
+        let mut wy = 110.0 * PX;
+        let mut warn = |on: bool, txt: &str| {
+            if on && blink {
+                draw_text(txt, pad, wy, small, pal::HULL_BAD);
+                wy += 12.0 * PX;
+            }
+        };
+        warn(g.dmg.fuel > 0.3, "FUEL FIRE");
+        warn(g.dmg.engine > 0.3, "ENGINE");
+        warn(g.dmg.tail > 0.3, "TAIL CONTROL");
+        warn(g.dmg.guns >= GUNS_JAM_AT, "GUNS JAMMED");
+        warn(g.dmg.pilot > 0.0, "PILOT WOUNDED");
+    }
+
+    // Pilot pain vignette: the view reddens and darkens at the edges when the pilot
+    // is wounded, throbbing with a racing pulse.
+    if g.dmg.pilot > 0.0 {
+        let p = g.dmg.pilot;
+        let pulse = 0.5 + 0.5 * (get_time() as f32 * 4.0).sin();
+        let a = (0.12 + 0.3 * p) * (0.6 + 0.4 * pulse);
+        let band = (30.0 + 60.0 * p) * PX;
+        let red = Color::new(0.45, 0.0, 0.0, a);
+        draw_rectangle(0.0, 0.0, RW, band, red);
+        draw_rectangle(0.0, RH - band, RW, band, red);
+        draw_rectangle(0.0, 0.0, band, RH, red);
+        draw_rectangle(RW - band, 0.0, band, RH, red);
+    }
+
+    // Hypoxia gray-out: as oxygen starvation builds the vision tunnels in from the
+    // edges in desaturated gray, closing to near-black at a full blackout.
+    if g.hypoxia > 0.05 {
+        let h = g.hypoxia;
+        // Layered gray borders growing inward form the tunnel.
+        let steps = 10;
+        for i in 0..steps {
+            let f = i as f32 / steps as f32;
+            let band = (10.0 + h * 150.0 * (1.0 - f)) * PX;
+            let a = 0.10 * h;
+            let gray = Color::new(0.5, 0.52, 0.55, a);
+            draw_rectangle(0.0, 0.0, RW, band, gray);
+            draw_rectangle(0.0, RH - band, RW, band, gray);
+            draw_rectangle(0.0, 0.0, band, RH, gray);
+            draw_rectangle(RW - band, 0.0, band, RH, gray);
+        }
+        // Full blackout: the lights go out.
+        if g.blacked_out {
+            draw_rectangle(0.0, 0.0, RW, RH, Color::new(0.0, 0.0, 0.0, 0.82));
         }
     }
 }
@@ -191,22 +309,29 @@ fn part_color(d: f32) -> Color {
     }
 }
 
-/// A tiny top-view of your jet, each surface tinted by its damage. Nose up.
+/// A tiny top-view of your jet, each surface tinted by the damage to the real
+/// MiG-15 system it represents. Nose up.
 fn draw_damage_plane(g: &Game, cx: f32, cy: f32) {
     let u = PX; // one little block
     let overall = (100.0 - g.hp) / 100.0;
-    // Fuselage (nose + body) tinted by overall hull wear.
-    draw_rectangle(cx - u, cy - 8.0 * u, 2.0 * u, 14.0 * u, part_color(overall * 0.9));
-    // Nose cap.
-    draw_rectangle(cx - u * 0.5, cy - 10.0 * u, u, 2.0 * u, part_color(g.dmg.canopy));
-    // Canopy block.
-    draw_rectangle(cx - u, cy - 4.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.canopy));
-    // Wings.
+    // Nose cannons (NR-23 / N-37) tinted by gun damage.
+    draw_rectangle(cx - u * 0.5, cy - 10.0 * u, u, 2.0 * u, part_color(g.dmg.guns));
+    // Forward fuselage tinted by overall hull wear.
+    draw_rectangle(cx - u, cy - 8.0 * u, 2.0 * u, 4.0 * u, part_color(overall * 0.9));
+    // Cockpit/canopy tinted by the worse of shattered glass and a wounded pilot.
+    draw_rectangle(cx - u, cy - 4.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.canopy.max(g.dmg.pilot)));
+    // Mid fuselage = fuel tanks, tinted by fuel damage.
+    draw_rectangle(cx - u, cy - u, 2.0 * u, 3.0 * u, part_color(g.dmg.fuel));
+    // Wings (with wingtip drop tanks tinted by fuel).
     draw_rectangle(cx - 8.0 * u, cy - u, 7.0 * u, 2.0 * u, part_color(g.dmg.left_wing));
     draw_rectangle(cx + u, cy - u, 7.0 * u, 2.0 * u, part_color(g.dmg.right_wing));
-    // Tailplane + engine (rear) tinted by engine damage.
-    draw_rectangle(cx - 4.0 * u, cy + 5.0 * u, 8.0 * u, 2.0 * u, part_color(g.dmg.engine));
-    draw_rectangle(cx - u, cy + 4.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.engine));
+    draw_rectangle(cx - 9.0 * u, cy - 1.5 * u, u, 2.0 * u, part_color(g.dmg.fuel));
+    draw_rectangle(cx + 8.0 * u, cy - 1.5 * u, u, 2.0 * u, part_color(g.dmg.fuel));
+    // Tailplane tinted by tail damage; the engine (VK-1) block by engine damage.
+    draw_rectangle(cx - 4.0 * u, cy + 5.0 * u, 8.0 * u, 2.0 * u, part_color(g.dmg.tail));
+    draw_rectangle(cx - u, cy + 2.0 * u, 2.0 * u, 3.0 * u, part_color(g.dmg.engine));
+    // Fin.
+    draw_rectangle(cx - u * 0.5, cy + 5.0 * u, u, 2.0 * u, part_color(g.dmg.tail));
 }
 
 /// Draw text horizontally centered at a given y (warnings and game-over).

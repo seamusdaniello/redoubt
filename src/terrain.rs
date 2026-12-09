@@ -70,6 +70,17 @@ fn snap(v: f32) -> f32 {
     (v / CHUNK).floor() * CHUNK
 }
 
+/// Is the sea surface at this world (x, z) open water — a lead or polynya — rather
+/// than solid pack ice? Big slow lobes of overlapping waves carve open leads across
+/// the floe; deterministic, so ditching over water vs ice is consistent with place.
+pub fn is_open_water(x: f32, z: f32) -> bool {
+    let n = (x * 0.00068).sin() * (z * 0.00091).cos()
+        + (x * 0.00130 + 2.0).sin() * 0.5
+        + (z * 0.00110 - 1.0).sin() * 0.5
+        + (x * 0.00043 + z * 0.00051).sin() * 0.6;
+    n > 0.35
+}
+
 fn spawn(center: Vec3, kind: Kind, r_min: f32, r_max: f32) -> Feature {
     let a = rand::gen_range(0.0, TAU);
     let r = rand::gen_range(r_min, r_max);

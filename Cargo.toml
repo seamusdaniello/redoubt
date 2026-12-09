@@ -6,6 +6,8 @@ description = "A 2-D first-person cockpit fighter: command a MiG-15 over the Arc
 
 [dependencies]
 macroquad = "0.4"
+# Gamepad support (PS5 DualSense over USB-C or Bluetooth on macOS).
+gilrs = "0.11"
 
 # Faster incremental dev builds; optimize release for the shipped game.
 [profile.dev]
