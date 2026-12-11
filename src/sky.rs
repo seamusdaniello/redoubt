@@ -62,12 +62,17 @@ fn lf(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 fn lc(a: Color, b: Color, t: f32) -> Color {
-    Color::new(lf(a.r, b.r, t), lf(a.g, b.g, t), lf(a.b, b.b, t), lf(a.a, b.a, t))
+    Color::new(
+        lf(a.r, b.r, t),
+        lf(a.g, b.g, t),
+        lf(a.b, b.b, t),
+        lf(a.a, b.a, t),
+    )
 }
 fn lerp_sky(a: &Sky, b: &Sky, t: f32) -> Sky {
     let mut bands = a.bands;
-    for i in 0..4 {
-        bands[i] = lc(a.bands[i], b.bands[i], t);
+    for (i, band) in bands.iter_mut().enumerate() {
+        *band = lc(a.bands[i], b.bands[i], t);
     }
     Sky {
         bands,
@@ -84,8 +89,7 @@ fn lerp_sky(a: &Sky, b: &Sky, t: f32) -> Sky {
 pub fn sample(clock: f32) -> Sky {
     let c = clock.rem_euclid(1.0);
     let n = KEYFRAMES.len();
-    for w in 0..n {
-        let (t0, a) = &KEYFRAMES[w];
+    for (w, (t0, a)) in KEYFRAMES.iter().enumerate() {
         let next = (w + 1) % n;
         let t1 = if next == 0 { 1.0 } else { KEYFRAMES[next].0 };
         if c >= *t0 && c < t1 {

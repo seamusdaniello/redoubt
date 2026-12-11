@@ -42,23 +42,50 @@ pub const SENS_MIN: f32 = 0.4;
 pub const SENS_MAX: f32 = 2.0;
 pub const SENS_STEP: f32 = 0.1;
 
+// ---- Barrel roll (dodge + disorientation) ----------------------------------
+// A snapped 360° aileron roll that ducks incoming fire. Lean on it and the view
+// swims, doubles and blurs while the controls go sluggish — a penalty that only
+// bleeds off when you fly straight and let your head settle.
+pub const BARREL_ROLL_SECS: f32 = 0.70; // time to complete one roll (i-frames last this long)
+pub const BARREL_DIZZY_ADD: f32 = 0.34; // disorientation added each time you roll
+pub const DIZZY_DECAY: f32 = 0.16; // disorientation shed per second flying level
+pub const DIZZY_CTRL_LOSS: f32 = 0.55; // max fraction of control authority lost when fully dizzy
+
 // ---- Flight model (true 3-D: the jet actually moves through the world) ------
 // Everything is in meters. The player flies forward along its heading; altitude
 // is just position.y, so diving into the deck or climbing is real.
-pub const CRUISE_SPEED: f32 = 900.0; // km/h the jet settles toward
-pub const SPEED_MIN: f32 = 480.0;
-pub const SPEED_MAX: f32 = 1150.0;
-pub const DIVE_ACCEL: f32 = 170.0; // km/h per sec gained in a full dive
+pub const CRUISE_SPEED: f32 = 900.0; // km/h a military-cruise throttle settles near
+pub const SPEED_MIN: f32 = 480.0; // airspeed-gauge low end (not a flight floor anymore)
+pub const SPEED_MAX: f32 = 1150.0; // never-exceed / gauge top end (structural Vne)
+
+// ---- Energy flight model: thrust vs drag vs gravity ------------------------
+// Airspeed is the running balance of engine thrust, aerodynamic drag (rising with
+// V², spiking near the Mach limit, and growing when you pull g or deploy the
+// boards) and gravity along the flight path. A natural top speed emerges where
+// thrust = drag; turns bleed energy, climbs cost speed, dives pay it back. Rates
+// are km/h per second (aircraft mass folded into the constants, gameplay-tuned to
+// real MiG-15bis numbers: ~900 cruise, ~1075 Vmax at the deck, M0.92 limit).
+pub const THRUST_IDLE: f32 = 70.0; // thrust at idle / boards out
+pub const THRUST_CRUISE: f32 = 300.0; // military-cruise thrust (settles ~900 km/h low down)
+pub const THRUST_MAX: f32 = 445.0; // firewalled (gives ~Vmax in level flight)
+pub const SPOOL_RATE: f32 = 150.0; // km/h/s per sec the VK-1 spools between throttle settings
+pub const DRAG_K: f32 = 300.0; // parasite drag at the reference speed, sea level
+pub const DRAG_REF_V: f32 = 900.0; // reference speed for the drag curve
+pub const WAVE_DRAG: f32 = 520.0; // extra compressibility/wave drag by the Mach limit
+pub const INDUCED_K: f32 = 16.0; // induced-drag bleed scale — turning/pulling scrubs energy
+pub const AIRBRAKE_DRAG: f32 = 240.0; // extra drag with the air brakes out
+pub const G_ACCEL: f32 = 35.3; // gravity along the flight path, km/h/s (9.81 m/s²)
+pub const TURN_G_GAIN: f32 = 3.6; // load factor (g) commanded at full maneuvering deflection
+pub const G_MAX: f32 = 7.0; // structural limit on commanded load factor (±)
+pub const SPEED_HARD_MIN: f32 = 90.0; // absolute low clamp (you stall and sink long before this)
+pub const GLOC_ONSET: f32 = 5.0; // +g where the grey-out tunnel begins
+pub const GLOC_MAX: f32 = 8.0; // +g for a full grey-out
+pub const REDOUT_ONSET: f32 = -2.0; // −g where red-out (blood to the head) begins
 
 // Air brakes & throttle. Firewall the throttle to surge forward, or pop the
 // fuselage air brakes to drop back — either one yanks you out of an enemy's
 // lead-firing solution so his tracers miss. (The real MiG-15 had dive brakes but
 // FIXED swept wings, so the "speed up" is throttle, not variable wing sweep.)
-pub const AIRBRAKE_TARGET: f32 = 520.0; // km/h the jet bleeds toward, boards out
-pub const AIRBRAKE_DECEL: f32 = 260.0; // km/h per sec shed with the brakes out
-pub const THROTTLE_TARGET: f32 = 1120.0; // km/h firewalled (near Vmax)
-pub const THROTTLE_ACCEL: f32 = 150.0; // km/h per sec when firewalled
-pub const THROTTLE_IDLE_ACCEL: f32 = 60.0; // normal drift back to cruise
 pub const AIRBRAKE_BUFFET: f32 = 1.6; // airframe shudder while the boards are out
 pub const SPEED_TO_UNITS: f32 = 0.18; // world meters/sec per km/h of airspeed
 pub const START_ALT: f32 = 800.0; // meters — low enough to see the ice
@@ -90,7 +117,6 @@ pub const SCALE_HEIGHT: f32 = 8500.0; // meters; density ~halves every ~5.9 km
 pub const DENSITY_MIN: f32 = 0.18; // density floor at the top of the climb
 pub const SERVICE_CEILING: f32 = 13000.0; // climb fades out approaching this (< CEILING_Y)
 pub const TURN_ALT_FLOOR: f32 = 0.45; // fraction of turn rate left in the thinnest air
-pub const THRUST_ALT_FLOOR: f32 = 0.60; // fraction of thrust-driven cruise left up high
 pub const STALL_SINK: f32 = 170.0; // m/s-ish sink when below stall speed
 
 // Flying too high: above the service ceiling powered climb withers, the pilot
@@ -263,7 +289,7 @@ pub const ENEMY_PASS_OFFSET: f32 = 90.0; // meters to the side it aims on the fi
 pub const ENEMY_EXTEND_SECS: f32 = 2.4; // minimum time spent extending away after a pass
 pub const ENEMY_EXTEND_DIST: f32 = 1150.0; // separation it opens before it'll turn back
 pub const ENEMY_REENGAGE_CONE: f32 = 0.55; // nose must come within this cone of you to finish the turn
-pub const ENEMY_FIRE_CONE: f32 = 0.62; // it only shoots when its nose points within this cone of you
+pub const ENEMY_FIRE_CONE: f32 = 0.90; // it only shoots when its nose points nearly right at you (~25° cone)
 pub const ENEMY_EXTEND_TURN: f32 = 0.25; // only a lazy wander while extending (fraction of turn rate)
 
 // ---- Ditching in the sea ---------------------------------------------------
@@ -292,17 +318,17 @@ pub const WX_FRONT_SECS_MIN: f32 = 70.0; // a new weather pattern moves in every
 pub const WX_FRONT_SECS_MAX: f32 = 150.0;
 pub const WX_TRANSITION: f32 = 14.0; // seconds to blend from one pattern to the next
 pub const WX_GUST_HZ: f32 = 0.5; // how often gusts pulse
-// Visibility (meters) mapped from the fog/precip veil for the METAR readout.
+                                 // Visibility (meters) mapped from the fog/precip veil for the METAR readout.
 pub const WX_VIS_CLEAR: f32 = 20000.0; // CAVOK-ish ceiling-and-visibility-OK
 pub const WX_VIS_MIN: f32 = 40.0; // whiteout floor
-// Temperature band (°C) across the day — it's the Arctic, so it's all cold.
+                                  // Temperature band (°C) across the day — it's the Arctic, so it's all cold.
 pub const WX_TEMP_DAY: f32 = -12.0; // afternoon high
 pub const WX_TEMP_NIGHT: f32 = -31.0; // pre-dawn low
 pub const WX_ICE_FOG_TEMP: f32 = -28.0; // ice fog only forms below this
-// Barometric pressure (hPa / QNH): a passing low = worse weather + thinner air.
+                                        // Barometric pressure (hPa / QNH): a passing low = worse weather + thinner air.
 pub const WX_QNH_HIGH: f32 = 1032.0; // cold clear high-pressure
 pub const WX_QNH_LOW: f32 = 982.0; // deep storm low
-// Flight effects.
+                                   // Flight effects.
 pub const WX_DENSITY_SPAN: f32 = 0.16; // ± fraction on air density from temp/pressure
 pub const WX_TURB_SHAKE: f32 = 5.0; // extra camera buffet at full turbulence
 pub const WX_CROSSWIND: f32 = 0.5; // world-units/sec of drift per unit wind on liftoff

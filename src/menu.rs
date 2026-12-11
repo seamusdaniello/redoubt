@@ -76,7 +76,13 @@ pub fn text(text: &str, x: f32, y: f32, s: f32, color: Color) {
             for (r, row) in g.iter().enumerate() {
                 for (col, b) in row.chars().enumerate() {
                     if b == '#' {
-                        draw_rectangle(cx + col as f32 * s, y + r as f32 * s, s + 0.5, s + 0.5, color);
+                        draw_rectangle(
+                            cx + col as f32 * s,
+                            y + r as f32 * s,
+                            s + 0.5,
+                            s + 0.5,
+                            color,
+                        );
                     }
                 }
             }
@@ -96,7 +102,13 @@ fn arc(cx: f32, cy: f32, r: f32, a0: f32, a1: f32, th: f32, color: Color) {
     let steps = ((a1 - a0) * r).abs().max(8.0) as i32;
     for i in 0..=steps {
         let a = a0 + (a1 - a0) * i as f32 / steps as f32;
-        draw_rectangle(cx + a.cos() * r - th * 0.5, cy + a.sin() * r - th * 0.5, th, th, color);
+        draw_rectangle(
+            cx + a.cos() * r - th * 0.5,
+            cy + a.sin() * r - th * 0.5,
+            th,
+            th,
+            color,
+        );
     }
 }
 
@@ -131,7 +143,14 @@ fn draw_hammer_sickle(cx: f32, cy: f32, s: f32, color: Color) {
     let d = (h1 - h0).normalize();
     let p = vec2(-d.y, d.x);
     let hw = s * 0.26;
-    draw_line(h1.x - p.x * hw, h1.y - p.y * hw, h1.x + p.x * hw, h1.y + p.y * hw, th * 1.7, color);
+    draw_line(
+        h1.x - p.x * hw,
+        h1.y - p.y * hw,
+        h1.x + p.x * hw,
+        h1.y + p.y * hw,
+        th * 1.7,
+        color,
+    );
 }
 
 // ---- Screens ---------------------------------------------------------------
@@ -162,7 +181,12 @@ pub fn draw(sel: usize) {
             text(ru, x + 1.0 * PX, y + 1.0 * PX, sr, pal::RED_DK);
         }
         text(ru, x, y, sr, col);
-        text_center(en, y + sr * 7.0 + 3.0 * PX, 1.0 * PX, if on { pal::GOLD } else { pal::GOLD_DK });
+        text_center(
+            en,
+            y + sr * 7.0 + 3.0 * PX,
+            1.0 * PX,
+            if on { pal::GOLD } else { pal::GOLD_DK },
+        );
         if on {
             let my = y + sr * 3.5;
             draw_star(x - 10.0 * PX, my, 6.0 * PX, pal::GOLD_HI);
@@ -204,7 +228,7 @@ pub fn draw_controls(sens: f32) {
     ];
     let mut y = 66.0 * PX;
     for l in lines {
-        let col = if l.chars().next().map_or(false, |c| c != ' ') && !l.is_empty() {
+        let col = if l.chars().next().is_some_and(|c| c != ' ') && !l.is_empty() {
             pal::GOLD // section headers
         } else {
             pal::GOLD_HI
@@ -212,8 +236,18 @@ pub fn draw_controls(sens: f32) {
         draw_text(l, 40.0 * PX, y, 7.0 * PX, col);
         y += 13.0 * PX;
     }
-    text_center(&format!("STEERING SENSITIVITY  {:.1}", sens), y + 6.0 * PX, 1.0 * PX, pal::GOLD_HI);
-    text_center("PRESS ENTER OR ESC TO RETURN", y + 20.0 * PX, 1.0 * PX, pal::GOLD);
+    text_center(
+        &format!("STEERING SENSITIVITY  {:.1}", sens),
+        y + 6.0 * PX,
+        1.0 * PX,
+        pal::GOLD_HI,
+    );
+    text_center(
+        "PRESS ENTER OR ESC TO RETURN",
+        y + 20.0 * PX,
+        1.0 * PX,
+        pal::GOLD,
+    );
 }
 
 /// Red field, vignette, and the big background emblem + star. Shared by screens.

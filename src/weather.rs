@@ -58,13 +58,55 @@ impl Condition {
     /// Nominal steady-state targets for this pattern: (cloud, fog, snow, wind, turb).
     fn target(self) -> Target {
         match self {
-            Condition::Clear => Target { cloud: 0.05, fog: 0.0, snow: 0.0, wind: 0.12, turb: 0.04 },
-            Condition::FairCumulus => Target { cloud: 0.30, fog: 0.02, snow: 0.0, wind: 0.28, turb: 0.18 },
-            Condition::Overcast => Target { cloud: 0.92, fog: 0.08, snow: 0.0, wind: 0.40, turb: 0.22 },
-            Condition::Snow => Target { cloud: 0.85, fog: 0.22, snow: 0.55, wind: 0.45, turb: 0.30 },
-            Condition::Blizzard => Target { cloud: 1.0, fog: 0.55, snow: 1.0, wind: 0.95, turb: 0.75 },
-            Condition::Fog => Target { cloud: 0.55, fog: 0.80, snow: 0.0, wind: 0.10, turb: 0.08 },
-            Condition::IceFog => Target { cloud: 0.35, fog: 0.92, snow: 0.05, wind: 0.03, turb: 0.03 },
+            Condition::Clear => Target {
+                cloud: 0.05,
+                fog: 0.0,
+                snow: 0.0,
+                wind: 0.12,
+                turb: 0.04,
+            },
+            Condition::FairCumulus => Target {
+                cloud: 0.30,
+                fog: 0.02,
+                snow: 0.0,
+                wind: 0.28,
+                turb: 0.18,
+            },
+            Condition::Overcast => Target {
+                cloud: 0.92,
+                fog: 0.08,
+                snow: 0.0,
+                wind: 0.40,
+                turb: 0.22,
+            },
+            Condition::Snow => Target {
+                cloud: 0.85,
+                fog: 0.22,
+                snow: 0.55,
+                wind: 0.45,
+                turb: 0.30,
+            },
+            Condition::Blizzard => Target {
+                cloud: 1.0,
+                fog: 0.55,
+                snow: 1.0,
+                wind: 0.95,
+                turb: 0.75,
+            },
+            Condition::Fog => Target {
+                cloud: 0.55,
+                fog: 0.80,
+                snow: 0.0,
+                wind: 0.10,
+                turb: 0.08,
+            },
+            Condition::IceFog => Target {
+                cloud: 0.35,
+                fog: 0.92,
+                snow: 0.05,
+                wind: 0.03,
+                turb: 0.03,
+            },
         }
     }
 }
@@ -330,6 +372,11 @@ fn lc(a: Color, b: Color, t: f32) -> Color {
 /// Pull a color toward a grey of the same brightness, desaturating it.
 fn desat_toward(a: Color, grey: Color, t: f32) -> Color {
     let lum = a.r * 0.3 + a.g * 0.59 + a.b * 0.11;
-    let g = Color::new(grey.r * (0.4 + lum), grey.g * (0.4 + lum), grey.b * (0.4 + lum), a.a);
+    let g = Color::new(
+        grey.r * (0.4 + lum),
+        grey.g * (0.4 + lum),
+        grey.b * (0.4 + lum),
+        a.a,
+    );
     lc(a, g, t)
 }

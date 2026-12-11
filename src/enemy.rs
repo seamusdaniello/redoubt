@@ -19,13 +19,13 @@ pub struct Enemy {
     pub vel: Vec3,  // current velocity (m/s); its direction is the heading
     pub speed: f32, // cruise speed (m/s)
     pub hp: f32,
-    pub fire_cd: f32, // seconds until it next shoots at you
-    pub flash: f32,   // muzzle-flash timer
-    pub spark: f32,   // hit-spark timer
+    pub fire_cd: f32,           // seconds until it next shoots at you
+    pub flash: f32,             // muzzle-flash timer
+    pub spark: f32,             // hit-spark timer
     pub exploding: Option<f32>, // Some(t) counts up while the wreck burns
-    pub state: AiState, // current phase of its attack cycle
-    pub state_t: f32,   // seconds spent in the current state
-    pub pass_side: f32, // which side it slices past on this pass (+1 / -1)
+    pub state: AiState,         // current phase of its attack cycle
+    pub state_t: f32,           // seconds spent in the current state
+    pub pass_side: f32,         // which side it slices past on this pass (+1 / -1)
 }
 
 impl Enemy {
@@ -53,7 +53,11 @@ impl Enemy {
             exploding: None,
             state: AiState::Ingress,
             state_t: 0.0,
-            pass_side: if rand::gen_range(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 },
+            pass_side: if rand::gen_range(0.0, 1.0) < 0.5 {
+                -1.0
+            } else {
+                1.0
+            },
         }
     }
 
@@ -65,7 +69,11 @@ impl Enemy {
 
 /// Unit forward vector for a given heading (yaw about Y, pitch up = +Y).
 pub fn forward(yaw: f32, pitch: f32) -> Vec3 {
-    vec3(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
+    vec3(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    )
 }
 
 /// Project a player-relative point (`rel = enemy.pos - player.pos`) into low-res

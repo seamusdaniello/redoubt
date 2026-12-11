@@ -22,21 +22,32 @@ subtitles, as a gag). Use the **arrow keys** to pick an item and **Enter** to
 confirm: **В БОЙ** scrambles you off the runway at Severomorsk, **УПРАВЛЕНИЕ**
 shows the controls, **ВЫХОД** quits.
 
+The jet flies **bank-to-turn**, like a real aircraft: roll into the direction you
+want and the nose comes round. Pitch is **inverted** (pull back to climb), as in a
+real stick.
+
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` + `Enter` | Navigate the menu / confirm |
-| `W` / `↑` | Nose up (climb) |
-| `S` / `↓` | Nose down (dive) |
-| `A` / `←` | Yaw left |
-| `D` / `→` | Yaw right |
-| `Shift` + `A`/`D` (or `←`/`→`) | Roll / bank the aircraft |
-| `Space` | Fire guns |
-| `M` | Fire a missile (one-shot kill; earned every 5 kills) |
-| `T` | Cycle time of day (Sunrise → Dawn → Day → Dusk → Night) |
-| `-` / `=` | Lower / raise steering sensitivity (any time; shown on the Controls screen) |
+| `A` / `←` · `D` / `→` | Roll (bank) left / right — banking turns the jet |
+| `W` / `↑` | Nose down (stick forward) |
+| `S` / `↓` | Nose up (stick back, climb) — pitch is inverted |
+| `Shift` | Full throttle (surge toward Vmax) |
+| `Ctrl` / `B` | Air brakes (bleed speed to break a gun lead) |
+| `Q` / `E` | Barrel roll left / right (dodge fire — but it builds vertigo) |
+| `Space` | Fire guns (they overheat if you hold the trigger) |
+| `M` | Fire a missile (one-shot kill; earned every few kills) |
+| `T` / `Y` | Cycle time of day / weather |
+| `-` / `=` | Lower / raise steering sensitivity (any time) |
 | `F` | Toggle fullscreen |
 | `R` | Scramble again (after you go down) |
 | `Esc` | Back to the menu |
+
+### Gamepad (PS5 DualSense)
+
+Plug in over USB-C or pair over Bluetooth. **Left stick** rolls/pitches, **L1/R1**
+also roll, **Circle/Square** are throttle/air-brake, **D-pad ←/→** barrel-roll,
+**R2/Cross** fire guns, **L2/Triangle** fire a missile, **Options** opens the menu.
 
 **The scramble:** every sortie begins on the runway at **Severomorsk** — you
 roll out, rotate, and climb away past the control tower and hangars before the
@@ -65,9 +76,11 @@ outright.
 
 Enemies **shoot back** (dodge their tracers by jinking) and show a **health bar**
 once hit. Your jet is a cross of wings + fuselage: a jet lined up to ram you hits
-whatever your silhouette covers, so **roll (Shift+Left/Right) to slip your wings
-off an incoming jet** — banking is a real dodge. After dark, enemies run blinking
-red/green wingtip navigation lights so you can still spot them.
+whatever your silhouette covers, so **roll (`A`/`D`) to slip your wings off an
+incoming jet**, or **barrel-roll (`Q`/`E`) to duck a burst of fire** — though lean
+on the barrel roll too hard and vertigo sets in, swimming and blurring the view
+while the controls go sluggish. After dark, enemies run blinking red/green wingtip
+navigation lights so you can still spot them.
 
 **The panel is live.** The left cluster is a working flight group — airspeed
 indicator, artificial horizon (pitch + bank), altimeter, turn-and-bank with a
@@ -139,13 +152,17 @@ The code is split so the art and feel are easy to make your own:
 | `src/palette.rs` | Every color, named, in one place | Retint the whole game |
 | `src/config.rs` | Resolution + gameplay tuning numbers | Change flight feel, FOV, difficulty |
 | `src/sprites.rs` | The enemy jet as an ASCII pixel grid | Redraw / recolor the jet (edit the rows) |
-| `src/world.rs` | Sky bands, snow, sun, clouds | Restyle the backdrop |
+| `src/sky.rs` | Time-of-day keyframes + interpolation | Retime or recolor the day/night cycle |
+| `src/world.rs` | Sky bands, snow, sun, clouds, aurora | Restyle the backdrop |
+| `src/weather.rs` | Fronts, wind, cloud/fog/snow, faux-METAR | Tune the weather system |
+| `src/terrain.rs` | Pack ice, bergs, flags + their collision | Change the world below you |
 | `src/airfield.rs` | Severomorsk runway + buildings (the scramble) | Redesign the airbase |
 | `src/menu.rs` | Title screen, pixel font, hammer-and-sickle | Reword the menu / retitle |
 | `src/cockpit.rs` | MiG-15 canopy, panel, gauges, gunsight | Reshape the cockpit (layout consts up top) |
-| `src/hud.rs` | Score, hull bar, radar | Change the readouts |
+| `src/hud.rs` | Score, hull bar, radar, warnings | Change the readouts |
 | `src/enemy.rs` | Enemy data + 3-D→2-D projection | Change how enemies move/appear |
-| `src/game.rs` | State + per-frame update | Change rules, gunnery, damage |
+| `src/pad.rs` | Gamepad (gilrs) polling + button map | Remap the controller |
+| `src/game.rs` | State + per-frame update (flight, combat, damage) | Change rules, flight model, gunnery, damage |
 | `src/main.rs` | Game loop + the pixel-scaling blit | Rarely |
 
 **Redrawing the enemy jet** is the fun one: open `src/sprites.rs` and edit the

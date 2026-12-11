@@ -68,7 +68,12 @@ fn draw_ditch(g: &Game) {
     let dark = (depth / DITCH_DARK_DEPTH).clamp(0.0, 1.0);
 
     // The sea beyond the windscreen: teal near the surface, going black with depth.
-    let sea = Color::new(0.05 * (1.0 - dark), 0.20 * (1.0 - dark) + 0.02, 0.26 * (1.0 - dark) + 0.05, 0.5 + 0.48 * dark);
+    let sea = Color::new(
+        0.05 * (1.0 - dark),
+        0.20 * (1.0 - dark) + 0.02,
+        0.26 * (1.0 - dark) + 0.05,
+        0.5 + 0.48 * dark,
+    );
     draw_rectangle(0.0, 0.0, RW, PANEL_TOP, sea);
     // Shafts of surface light fading as you descend (only near the top).
     let light = (1.0 - dark) * 0.5;
@@ -107,7 +112,13 @@ fn draw_ditch(g: &Game) {
         for c in 0..cols {
             let x = c as f32 * cell;
             let w = ((x * 0.05 + ft * 3.0).sin() + (x * 0.11 - ft * 2.0).sin() * 0.5) * 2.0 * PX;
-            draw_rectangle(x, waterline + w, cell + 0.6, 2.0 * PX, Color::new(0.5, 0.72, 0.8, 0.5));
+            draw_rectangle(
+                x,
+                waterline + w,
+                cell + 0.6,
+                2.0 * PX,
+                Color::new(0.5, 0.72, 0.8, 0.5),
+            );
         }
         // Bubbles clinging under the surface.
         for i in 0..14u32 {
@@ -115,7 +126,13 @@ fn draw_ditch(g: &Game) {
             let x = whash(fi, 5.0) * RW;
             let y = waterline + (3.0 + whash(fi, 6.0) * 20.0) * PX;
             if y < RH {
-                draw_circle_lines(x, y, (1.0 + whash(fi, 7.0)) * PX, PX, Color::new(0.6, 0.8, 0.85, 0.3));
+                draw_circle_lines(
+                    x,
+                    y,
+                    (1.0 + whash(fi, 7.0)) * PX,
+                    PX,
+                    Color::new(0.6, 0.8, 0.85, 0.3),
+                );
             }
         }
     }
@@ -146,17 +163,42 @@ fn draw_dial_frost(f: f32) {
         if f > edge * 0.7 {
             let grow = (f - edge * 0.7).clamp(0.0, 1.0);
             let s = (1.0 + grow * 3.0) * PX;
-            draw_rectangle(x, y, s, s, Color::new(pal::FROST.r, pal::FROST.g, pal::FROST.b, 0.4 + 0.5 * grow));
+            draw_rectangle(
+                x,
+                y,
+                s,
+                s,
+                Color::new(pal::FROST.r, pal::FROST.g, pal::FROST.b, 0.4 + 0.5 * grow),
+            );
         }
     }
     // Each gauge cluster glazes white and its needle locks under rime.
     for &(x, yy) in &[
-        (44.0, 196.0), (68.0, 196.0), (92.0, 196.0), (164.0, 196.0), (188.0, 196.0), (212.0, 196.0),
-        (44.0, 217.0), (92.0, 217.0), (164.0, 217.0), (212.0, 217.0),
+        (44.0, 196.0),
+        (68.0, 196.0),
+        (92.0, 196.0),
+        (164.0, 196.0),
+        (188.0, 196.0),
+        (212.0, 196.0),
+        (44.0, 217.0),
+        (92.0, 217.0),
+        (164.0, 217.0),
+        (212.0, 217.0),
     ] {
-        draw_circle(x * PX, yy * PX, 9.0 * PX, Color::new(0.82, 0.90, 0.96, 0.5 * f));
+        draw_circle(
+            x * PX,
+            yy * PX,
+            9.0 * PX,
+            Color::new(0.82, 0.90, 0.96, 0.5 * f),
+        );
         if f > 0.5 {
-            draw_circle_lines(x * PX, yy * PX, 9.0 * PX, PX, Color::new(0.95, 0.98, 1.0, (f - 0.5) * 1.2));
+            draw_circle_lines(
+                x * PX,
+                yy * PX,
+                9.0 * PX,
+                PX,
+                Color::new(0.95, 0.98, 1.0, (f - 0.5) * 1.2),
+            );
         }
     }
 }
@@ -174,7 +216,13 @@ fn draw_wreck(g: &Game) {
     draw_rectangle(0.0, 0.0, RW, RH, Color::new(0.0, 0.0, 0.0, 0.78));
 
     // Charred shell: blackened panel, top frame and buckled side consoles.
-    draw_rectangle(0.0, PANEL_TOP - 8.0 * PX, RW, RH - (PANEL_TOP - 8.0 * PX), pal::CHAR);
+    draw_rectangle(
+        0.0,
+        PANEL_TOP - 8.0 * PX,
+        RW,
+        RH - (PANEL_TOP - 8.0 * PX),
+        pal::CHAR,
+    );
     draw_rectangle(0.0, PANEL_TOP - 8.0 * PX, RW, PX, pal::CHAR_HI);
     draw_rectangle(0.0, 0.0, RW, TOP_FRAME_H + 4.0 * PX, pal::CHAR);
     let top = TOP_FRAME_H;
@@ -188,8 +236,20 @@ fn draw_wreck(g: &Game) {
     }
     // Charred horseshoe frame, so it still reads as a cockpit.
     draw_arc(CX, ARCH_TOP_Y, ARCH_HALF, 0.0, PI, 4.0 * PX, pal::CHAR);
-    draw_rectangle(CX - ARCH_HALF - 2.0 * PX, ARCH_TOP_Y, 4.0 * PX, PANEL_TOP - ARCH_TOP_Y, pal::CHAR);
-    draw_rectangle(CX + ARCH_HALF - 2.0 * PX, ARCH_TOP_Y, 4.0 * PX, PANEL_TOP - ARCH_TOP_Y, pal::CHAR);
+    draw_rectangle(
+        CX - ARCH_HALF - 2.0 * PX,
+        ARCH_TOP_Y,
+        4.0 * PX,
+        PANEL_TOP - ARCH_TOP_Y,
+        pal::CHAR,
+    );
+    draw_rectangle(
+        CX + ARCH_HALF - 2.0 * PX,
+        ARCH_TOP_Y,
+        4.0 * PX,
+        PANEL_TOP - ARCH_TOP_Y,
+        pal::CHAR,
+    );
 
     // The shattered, holed windscreen: crazed armored glass webbed with cracks,
     // a blown-out impact hole, and glinting shards — drawn before the fire so the
@@ -198,8 +258,16 @@ fn draw_wreck(g: &Game) {
 
     // Shattered dials where the two clusters were.
     for &(x, yy) in &[
-        (44.0, 196.0), (68.0, 196.0), (92.0, 196.0), (164.0, 196.0), (188.0, 196.0), (212.0, 196.0),
-        (44.0, 217.0), (92.0, 217.0), (164.0, 217.0), (212.0, 217.0),
+        (44.0, 196.0),
+        (68.0, 196.0),
+        (92.0, 196.0),
+        (164.0, 196.0),
+        (188.0, 196.0),
+        (212.0, 196.0),
+        (44.0, 217.0),
+        (92.0, 217.0),
+        (164.0, 217.0),
+        (212.0, 217.0),
     ] {
         draw_shattered_gauge(x * PX, yy * PX, 10.0 * PX, ft + x);
     }
@@ -232,7 +300,7 @@ fn draw_windscreen_overlay(ft: f32) {
     // The void of the hole, firelit at its edges.
     draw_circle(ox, oy, 11.0 * PX, Color::new(0.03, 0.02, 0.03, 0.8));
     draw_circle_lines(ox, oy, 11.0 * PX, PX, Color::new(1.0, 0.7, 0.3, 0.6)); // hot rim
-    // A handful of long cracks reaching to the frame, bright against the glow.
+                                                                              // A handful of long cracks reaching to the frame, bright against the glow.
     let crack = Color::new(0.9, 0.95, 1.0, 0.8);
     for k in 0..7u32 {
         let base = k as f32 * (TAU / 7.0) + 0.3;
@@ -262,7 +330,13 @@ fn draw_broken_windscreen(t: f32, ft: f32) {
     let gtop = TOP_FRAME_H + 2.0 * PX;
     let gbot = PANEL_TOP;
     // Crazed/fogged glass film over the whole windscreen (cold, shock-whitened).
-    draw_rectangle(gx0, gtop, gx1 - gx0, gbot - gtop, Color::new(0.58, 0.66, 0.74, 0.14));
+    draw_rectangle(
+        gx0,
+        gtop,
+        gx1 - gx0,
+        gbot - gtop,
+        Color::new(0.58, 0.66, 0.74, 0.14),
+    );
 
     // The impact hole, upper-center (same origin as the ice cracks for continuity).
     let ox = CX + 20.0 * PX;
@@ -297,7 +371,14 @@ fn draw_broken_windscreen(t: f32, ft: f32) {
             draw_line(x, y, nx, ny, PX, crack);
             // Short barbs off the main crack.
             if s % 2 == 0 {
-                draw_line(nx, ny, nx + jit, ny - jit.abs() * 0.5, PX, Color::new(0.8, 0.9, 1.0, 0.4));
+                draw_line(
+                    nx,
+                    ny,
+                    nx + jit,
+                    ny - jit.abs() * 0.5,
+                    PX,
+                    Color::new(0.8, 0.9, 1.0, 0.4),
+                );
             }
             x = nx;
             y = ny;
@@ -311,7 +392,14 @@ fn draw_broken_windscreen(t: f32, ft: f32) {
             if whash(ring as f32, sgi as f32) > 0.45 {
                 let a0 = sgi as f32 / segs as f32 * TAU;
                 let a1 = a0 + TAU / segs as f32 * 0.8;
-                draw_line(ox + a0.cos() * rr, oy + a0.sin() * rr, ox + a1.cos() * rr, oy + a1.sin() * rr, PX, Color::new(0.8, 0.9, 1.0, 0.5));
+                draw_line(
+                    ox + a0.cos() * rr,
+                    oy + a0.sin() * rr,
+                    ox + a1.cos() * rr,
+                    oy + a1.sin() * rr,
+                    PX,
+                    Color::new(0.8, 0.9, 1.0, 0.5),
+                );
             }
         }
     }
@@ -326,8 +414,17 @@ fn draw_broken_windscreen(t: f32, ft: f32) {
         }
         let s = (2.0 + whash(kf, 9.0) * 3.0) * PX;
         let lit = whash(kf, glint) > 0.6;
-        let c = if lit { Color::new(1.0, 0.95, 0.8, 0.5) } else { Color::new(0.75, 0.85, 0.95, 0.35) };
-        draw_triangle(vec2(sx, sy - s), vec2(sx - s, sy + s), vec2(sx + s, sy + s), c);
+        let c = if lit {
+            Color::new(1.0, 0.95, 0.8, 0.5)
+        } else {
+            Color::new(0.75, 0.85, 0.95, 0.35)
+        };
+        draw_triangle(
+            vec2(sx, sy - s),
+            vec2(sx - s, sy + s),
+            vec2(sx + s, sy + s),
+            c,
+        );
     }
 }
 
@@ -339,7 +436,7 @@ fn draw_glass_blood(t: f32) {
     let gx1 = RW - 20.0 * PX;
     let gtop = TOP_FRAME_H + 2.0 * PX;
     let run = (t * 26.0 * PX).min(70.0 * PX); // smears creep down over time
-    // Fine spatter droplets frozen in place.
+                                              // Fine spatter droplets frozen in place.
     for k in 0..60u32 {
         let kf = k as f32;
         let x = gx0 + whash(kf, 31.0) * (gx1 - gx0);
@@ -358,7 +455,8 @@ fn draw_glass_blood(t: f32) {
         draw_rectangle(x, y, w, 4.0 * PX, pal::BLOOD_DK);
         let trail = run * (0.4 + whash(kf, 44.0) * 0.8);
         draw_rectangle(x + w * 0.25, y, 2.0 * PX, trail, pal::BLOOD);
-        draw_rectangle(x + w * 0.25 - PX, y + trail, 4.0 * PX, 3.0 * PX, pal::BLOOD); // hanging bead
+        draw_rectangle(x + w * 0.25 - PX, y + trail, 4.0 * PX, 3.0 * PX, pal::BLOOD);
+        // hanging bead
     }
 }
 
@@ -371,7 +469,12 @@ fn draw_wreck_details(t: f32) {
     let drip = (0.3 + t * 0.22).min(1.4); // blood keeps running
 
     // Torn wiring first (behind the gore), dangling from the coaming.
-    let wires = [(56.0f32, pal::WIRE_RED), (120.0, pal::WIRE_YEL), (168.0, pal::WIRE_GRN), (206.0, pal::WIRE_RED)];
+    let wires = [
+        (56.0f32, pal::WIRE_RED),
+        (120.0, pal::WIRE_YEL),
+        (168.0, pal::WIRE_GRN),
+        (206.0, pal::WIRE_RED),
+    ];
     for (i, (wx, wc)) in wires.iter().enumerate() {
         let x = snap_cell(wx * PX, PX);
         let sway = (whash(i as f32, (frame * 0.25).floor()) - 0.5) * 8.0 * PX;
@@ -390,7 +493,13 @@ fn draw_wreck_details(t: f32) {
     }
 
     // Concentrated blood pools, each running downward in thick drips.
-    let pools = [(66.0f32, 182.0f32), (128.0, 179.0), (188.0, 184.0), (40.0, 202.0), (214.0, 198.0)];
+    let pools = [
+        (66.0f32, 182.0f32),
+        (128.0, 179.0),
+        (188.0, 184.0),
+        (40.0, 202.0),
+        (214.0, 198.0),
+    ];
     for (i, &(px, py)) in pools.iter().enumerate() {
         let fi = i as f32;
         let x = snap_cell(px * PX, 2.0 * PX);
@@ -410,7 +519,10 @@ fn draw_wreck_details(t: f32) {
     for k in 0..8u32 {
         let kf = k as f32;
         let x = snap_cell(30.0 * PX + whash(kf, 4.0) * (RW - 60.0 * PX), 2.0 * PX);
-        let y = snap_cell(PANEL_TOP + 8.0 * PX + whash(kf, 5.0) * (RH - PANEL_TOP - 18.0 * PX), 2.0 * PX);
+        let y = snap_cell(
+            PANEL_TOP + 8.0 * PX + whash(kf, 5.0) * (RH - PANEL_TOP - 18.0 * PX),
+            2.0 * PX,
+        );
         gore_chunk(x, y, kf);
     }
 
@@ -437,11 +549,27 @@ fn blood_blob(x: f32, y: f32, r: f32, seed: f32) {
         let rr = whash(seed, a) * r;
         let ox = a.cos() * rr;
         let oy = a.sin() * rr * 0.6; // flatter, pooled
-        let col = if whash(seed, a + 10.0) > 0.5 { pal::BLOOD } else { pal::BLOOD_DK };
-        draw_rectangle(snap_cell(x + ox, 2.0 * PX), snap_cell(y + oy, 2.0 * PX), 3.0 * PX, 2.0 * PX, col);
+        let col = if whash(seed, a + 10.0) > 0.5 {
+            pal::BLOOD
+        } else {
+            pal::BLOOD_DK
+        };
+        draw_rectangle(
+            snap_cell(x + ox, 2.0 * PX),
+            snap_cell(y + oy, 2.0 * PX),
+            3.0 * PX,
+            2.0 * PX,
+            col,
+        );
     }
     // Darker clotted center.
-    draw_rectangle(snap_cell(x - r * 0.3, 2.0 * PX), snap_cell(y - PX, 2.0 * PX), snap_cell(r * 0.6, 2.0 * PX).max(2.0 * PX), 3.0 * PX, pal::BLOOD_DK);
+    draw_rectangle(
+        snap_cell(x - r * 0.3, 2.0 * PX),
+        snap_cell(y - PX, 2.0 * PX),
+        snap_cell(r * 0.6, 2.0 * PX).max(2.0 * PX),
+        3.0 * PX,
+        pal::BLOOD_DK,
+    );
 }
 
 /// A chunk of gore: meat, blood, and sometimes a pale sliver of bone/brain.
@@ -461,7 +589,13 @@ fn draw_limb(bx: f32, by: f32) {
     draw_rectangle(bx, by + PX, 16.0 * PX, 2.0 * PX, pal::GORE); // meaty underside
     draw_rectangle(bx - 2.0 * PX, by - PX, 4.0 * PX, 7.0 * PX, pal::BLOOD); // bloody stump
     draw_rectangle(bx - PX, by + PX, 2.0 * PX, 2.0 * PX, pal::BONE); // bone end
-    draw_rectangle(bx + 14.0 * PX, by + 4.0 * PX, 4.0 * PX, 2.0 * PX, pal::BLOOD_DK); // pooling
+    draw_rectangle(
+        bx + 14.0 * PX,
+        by + 4.0 * PX,
+        4.0 * PX,
+        2.0 * PX,
+        pal::BLOOD_DK,
+    ); // pooling
 }
 
 fn draw_shattered_gauge(x: f32, y: f32, rad: f32, phase: f32) {
@@ -470,23 +604,38 @@ fn draw_shattered_gauge(x: f32, y: f32, rad: f32, phase: f32) {
     // neat spoked wheel it used to read as.
     draw_circle(x, y, rad, pal::CHAR_HI);
     draw_circle(x, y, rad - PX, pal::CHAR); // burnt-out dark face
-    // Irregular short cracks fanning from a shattered off-center point.
+                                            // Irregular short cracks fanning from a shattered off-center point.
     let ox = (whash(phase, 1.0) - 0.5) * rad * 0.5;
     let oy = (whash(phase, 2.0) - 0.5) * rad * 0.5;
     for k in 0..3u32 {
-        let a = whash(phase, k as f32 + 3.0) * 6.28;
+        let a = whash(phase, k as f32 + 3.0) * std::f32::consts::TAU;
         let len = rad * (0.45 + whash(phase, k as f32 + 7.0) * 0.4);
-        draw_line(x + ox, y + oy, x + ox + a.cos() * len, y + oy - a.sin() * len, PX, pal::GAUGE_FACE);
+        draw_line(
+            x + ox,
+            y + oy,
+            x + ox + a.cos() * len,
+            y + oy - a.sin() * len,
+            PX,
+            pal::GAUGE_FACE,
+        );
     }
     // Bent needle hanging off the shattered pivot.
     let na = 3.6 + whash(phase, 9.0) * 1.2;
-    draw_line(x + ox, y + oy, x + ox + na.cos() * rad * 0.7, y + oy - na.sin() * rad * 0.7, PX, pal::CHAR_HI);
+    draw_line(
+        x + ox,
+        y + oy,
+        x + ox + na.cos() * rad * 0.7,
+        y + oy - na.sin() * rad * 0.7,
+        PX,
+        pal::CHAR_HI,
+    );
     // Broken rim: arc segments with gaps where the bezel cracked away.
     draw_arc(x, y, rad, 0.2, 1.9, PX, pal::CHAR);
     draw_arc(x, y, rad, 2.5, 4.4, PX, pal::CHAR);
     draw_arc(x, y, rad, 5.0, 6.0, PX, pal::CHAR);
     if (phase * 3.0) as i32 % 3 == 0 {
-        draw_rectangle(x + ox - PX, y + oy - PX, 2.0 * PX, 2.0 * PX, pal::FIRE_DEEP); // ember glow
+        draw_rectangle(x + ox - PX, y + oy - PX, 2.0 * PX, 2.0 * PX, pal::FIRE_DEEP);
+        // ember glow
     }
 }
 
@@ -534,10 +683,11 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
         let envelope = (1.0 - edge * edge).max(0.16); // mound: tall center, low edges
         let flick = whash(ci as f32, frame); // fast per-frame flicker
         let slow = whash(ci as f32 * 1.7 + 5.0, (frame * 0.4).floor()); // slower body
-        // Taller tongues now reach up into the windscreen and overshoot the frame.
-        let flame_h = (window_h * grow * (0.6 + 0.7 * envelope) * (0.8 + 0.4 * slow + 0.24 * flick))
-            .max(window_h * 0.42 * grow)
-            .min(window_h + 40.0 * PX);
+                                                                        // Taller tongues now reach up into the windscreen and overshoot the frame.
+        let flame_h =
+            (window_h * grow * (0.6 + 0.7 * envelope) * (0.8 + 0.4 * slow + 0.24 * flick))
+                .max(window_h * 0.42 * grow)
+                .min(window_h + 40.0 * PX);
         let top_y = base - flame_h;
         let total = ((base - top_y) / cell).max(1.0);
         let mut y = base;
@@ -548,17 +698,28 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
             let (col, a) = if frac > 0.92 {
                 (pal::EXP_MID, 0.55) // wispy translucent tip — glass shows through
             } else if frac > 0.84 {
-                (if sp > 0.4 { pal::EXP_CORE } else { pal::EXP_MID }, 1.0) // white-hot
+                (
+                    if sp > 0.4 {
+                        pal::EXP_CORE
+                    } else {
+                        pal::EXP_MID
+                    },
+                    1.0,
+                ) // white-hot
             } else if frac > 0.6 {
                 (pal::EXP_MID, 1.0) // yellow
-            } else if frac > 0.3 {
-                (pal::EXP_OUTER, 1.0) // orange
-            } else if sp > 0.85 {
-                (pal::EXP_OUTER, 1.0) // flecks of orange low down
+            } else if frac > 0.3 || sp > 0.85 {
+                (pal::EXP_OUTER, 1.0) // orange body, plus flecks low down
             } else {
                 (pal::FIRE_DEEP, 1.0) // deep red base
             };
-            draw_rectangle(x, y - cell, cell + 0.6, cell + 0.6, Color::new(col.r, col.g, col.b, a));
+            draw_rectangle(
+                x,
+                y - cell,
+                cell + 0.6,
+                cell + 0.6,
+                Color::new(col.r, col.g, col.b, a),
+            );
             y -= cell;
             cc += 1.0;
         }
@@ -579,14 +740,24 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
             let frac = cc / rows;
             let sp = whash(ci as f32 * 2.3 + cc, frame);
             let col = if frac > 0.8 {
-                if sp > 0.5 { pal::EXP_CORE } else { pal::EXP_MID }
+                if sp > 0.5 {
+                    pal::EXP_CORE
+                } else {
+                    pal::EXP_MID
+                }
             } else if frac > 0.45 {
                 pal::EXP_MID
             } else {
                 pal::EXP_OUTER
             };
             let w = big * (1.0 - frac * 0.4); // taper upward
-            draw_rectangle(fx - w * 0.5, y - big, w + 0.6, big + 0.6, Color::new(col.r, col.g, col.b, 0.92));
+            draw_rectangle(
+                fx - w * 0.5,
+                y - big,
+                w + 0.6,
+                big + 0.6,
+                Color::new(col.r, col.g, col.b, 0.92),
+            );
             y -= big;
             cc += 1.0;
         }
@@ -599,7 +770,11 @@ fn draw_cockpit_fire(t: f32, _ft: f32) {
         let ex = snap_cell(xl + whash(kf, 0.0) * (xr - xl), cell);
         let ey = snap_cell(base - ph * (window_h + 60.0 * PX), cell);
         let s = if whash(kf, 3.0) > 0.7 { 2.0 * PX } else { PX };
-        let c = if whash(kf, 4.0) > 0.5 { pal::EMBER } else { pal::EXP_MID };
+        let c = if whash(kf, 4.0) > 0.5 {
+            pal::EMBER
+        } else {
+            pal::EXP_MID
+        };
         draw_rectangle(ex, ey, s, s, c);
     }
 }
@@ -670,11 +845,15 @@ fn draw_death_blast(t: f32) {
     blocky_disc(CX, CY, r * 0.36, pal::EXP_CORE, cell);
     // Chunks of debris flung outward on the same stepped clock.
     for k in 0..12u32 {
-        let a = k as f32 * 0.5236;
+        let a = k as f32 * std::f32::consts::FRAC_PI_6;
         let d = r * (0.9 + whash(k as f32, 1.0) * 0.5);
         let dx = snap_cell(CX + a.cos() * d, cell);
         let dy = snap_cell(CY + a.sin() * d, cell);
-        let col = if k % 2 == 0 { pal::CHAR } else { pal::EXP_OUTER };
+        let col = if k % 2 == 0 {
+            pal::CHAR
+        } else {
+            pal::EXP_OUTER
+        };
         draw_rectangle(dx, dy, cell, cell, col);
     }
 }
@@ -735,7 +914,13 @@ fn draw_side_consoles() {
     // Left throttle lever + a red handle lower-right.
     draw_rectangle(16.0 * PX, 118.0 * PX, 4.0 * PX, 36.0 * PX, pal::LEVER);
     draw_rectangle(12.0 * PX, 114.0 * PX, 11.0 * PX, 8.0 * PX, pal::STICK_GRIP);
-    draw_rectangle(RW - 26.0 * PX, 206.0 * PX, 10.0 * PX, 6.0 * PX, pal::LEVER_KNOB);
+    draw_rectangle(
+        RW - 26.0 * PX,
+        206.0 * PX,
+        10.0 * PX,
+        6.0 * PX,
+        pal::LEVER_KNOB,
+    );
     draw_rectangle(RW - 24.0 * PX, 200.0 * PX, 4.0 * PX, 10.0 * PX, pal::LEVER);
 }
 
@@ -750,7 +935,14 @@ fn draw_glass(g: &Game) {
         let x = fx * RW;
         let y = TOP_FRAME_H + fy * (PANEL_TOP - TOP_FRAME_H);
         if i % 5 == 0 {
-            draw_line(x, y, x + 6.0 * PX, y - 3.0 * PX, PX, Color::new(0.9, 0.95, 1.0, 0.07));
+            draw_line(
+                x,
+                y,
+                x + 6.0 * PX,
+                y - 3.0 * PX,
+                PX,
+                Color::new(0.9, 0.95, 1.0, 0.07),
+            );
         } else {
             draw_rectangle(x, y, PX, PX, spec);
         }
@@ -766,7 +958,14 @@ fn draw_glass(g: &Game) {
                 let kk = k as f32 - 2.0;
                 let o = kk * 5.0 * PX;
                 let a = base * (1.0 - kk.abs() / 3.0);
-                draw_line(sx + o - 14.0 * PX, TOP_FRAME_H, sx + o + 14.0 * PX, PANEL_TOP, PX, Color::new(1.0, 0.97, 0.85, a));
+                draw_line(
+                    sx + o - 14.0 * PX,
+                    TOP_FRAME_H,
+                    sx + o + 14.0 * PX,
+                    PANEL_TOP,
+                    PX,
+                    Color::new(1.0, 0.97, 0.85, a),
+                );
             }
         }
     }
@@ -786,7 +985,15 @@ fn draw_canopy_bow() {
     }
     // Crescent reflections catching the light.
     for cxp in [40.0 * PX, 96.0 * PX, RW - 96.0 * PX, RW - 40.0 * PX] {
-        draw_arc(cxp, 9.0 * PX, 5.0 * PX, PI * 1.05, PI * 1.95, PX, pal::CANOPY_EDGE);
+        draw_arc(
+            cxp,
+            9.0 * PX,
+            5.0 * PX,
+            PI * 1.05,
+            PI * 1.95,
+            PX,
+            pal::CANOPY_EDGE,
+        );
     }
     // Diagonal braces into the top corners.
     for i in 0..((22.0 * PX) as i32) {
@@ -800,19 +1007,57 @@ fn draw_canopy_bow() {
 fn draw_windscreen_arch() {
     use layout::*;
     let thick = 4.0 * PX;
-    draw_rectangle(CX - ARCH_HALF - thick * 0.5, ARCH_TOP_Y, thick, PANEL_TOP - ARCH_TOP_Y, pal::CANOPY_TEAL);
-    draw_rectangle(CX + ARCH_HALF - thick * 0.5, ARCH_TOP_Y, thick, PANEL_TOP - ARCH_TOP_Y, pal::CANOPY_TEAL);
+    draw_rectangle(
+        CX - ARCH_HALF - thick * 0.5,
+        ARCH_TOP_Y,
+        thick,
+        PANEL_TOP - ARCH_TOP_Y,
+        pal::CANOPY_TEAL,
+    );
+    draw_rectangle(
+        CX + ARCH_HALF - thick * 0.5,
+        ARCH_TOP_Y,
+        thick,
+        PANEL_TOP - ARCH_TOP_Y,
+        pal::CANOPY_TEAL,
+    );
     draw_arc(CX, ARCH_TOP_Y, ARCH_HALF, 0.0, PI, thick, pal::CANOPY_TEAL);
-    draw_arc(CX, ARCH_TOP_Y, ARCH_HALF - thick * 0.5, 0.2, PI - 0.2, PX, pal::CANOPY_EDGE);
-    draw_rectangle(CX - ARCH_HALF + thick * 0.5, ARCH_TOP_Y + 6.0 * PX, PX, PANEL_TOP - ARCH_TOP_Y - 6.0 * PX, pal::CANOPY_EDGE);
-    draw_rectangle(CX + ARCH_HALF - thick * 0.5, ARCH_TOP_Y + 6.0 * PX, PX, PANEL_TOP - ARCH_TOP_Y - 6.0 * PX, pal::CANOPY_EDGE);
+    draw_arc(
+        CX,
+        ARCH_TOP_Y,
+        ARCH_HALF - thick * 0.5,
+        0.2,
+        PI - 0.2,
+        PX,
+        pal::CANOPY_EDGE,
+    );
+    draw_rectangle(
+        CX - ARCH_HALF + thick * 0.5,
+        ARCH_TOP_Y + 6.0 * PX,
+        PX,
+        PANEL_TOP - ARCH_TOP_Y - 6.0 * PX,
+        pal::CANOPY_EDGE,
+    );
+    draw_rectangle(
+        CX + ARCH_HALF - thick * 0.5,
+        ARCH_TOP_Y + 6.0 * PX,
+        PX,
+        PANEL_TOP - ARCH_TOP_Y - 6.0 * PX,
+        pal::CANOPY_EDGE,
+    );
 }
 
 /// Dense instrument panel: coaming, seams, twin gauge clusters, screws. Dials
 /// start failing as the jet is shot up.
 fn draw_panel(g: &Game) {
     use layout::*;
-    draw_rectangle(30.0 * PX, PANEL_TOP - 6.0 * PX, RW - 60.0 * PX, 8.0 * PX, pal::COAMING);
+    draw_rectangle(
+        30.0 * PX,
+        PANEL_TOP - 6.0 * PX,
+        RW - 60.0 * PX,
+        8.0 * PX,
+        pal::COAMING,
+    );
     draw_rectangle(0.0, PANEL_TOP, RW, RH - PANEL_TOP, pal::PANEL);
     draw_rectangle(0.0, PANEL_TOP + 40.0 * PX, RW, PX, pal::GAUGE_FACE);
 
@@ -836,10 +1081,31 @@ fn draw_panel(g: &Game) {
     inst_vsi(92.0 * PX, 217.0 * PX, 9.0 * PX, g.pitch);
 
     // Right cluster (engine instruments — these fail when hit).
-    draw_gauge(164.0 * PX, 196.0 * PX, 10.0 * PX, Some(pal::ARC_GREEN), false, false);
+    draw_gauge(
+        164.0 * PX,
+        196.0 * PX,
+        10.0 * PX,
+        Some(pal::ARC_GREEN),
+        false,
+        false,
+    );
     draw_gauge(188.0 * PX, 196.0 * PX, 10.0 * PX, None, false, d_rpm);
-    draw_gauge(212.0 * PX, 196.0 * PX, 10.0 * PX, Some(pal::ARC_YELLOW), false, d_fuel);
-    draw_gauge(164.0 * PX, 217.0 * PX, 9.0 * PX, Some(pal::ARC_RED), false, false);
+    draw_gauge(
+        212.0 * PX,
+        196.0 * PX,
+        10.0 * PX,
+        Some(pal::ARC_YELLOW),
+        false,
+        d_fuel,
+    );
+    draw_gauge(
+        164.0 * PX,
+        217.0 * PX,
+        9.0 * PX,
+        Some(pal::ARC_RED),
+        false,
+        false,
+    );
     draw_gauge(188.0 * PX, 217.0 * PX, 10.0 * PX, None, false, d_rpm);
     draw_gauge(212.0 * PX, 217.0 * PX, 10.0 * PX, None, false, false);
 
@@ -850,7 +1116,16 @@ fn draw_panel(g: &Game) {
     }
 
     // Screws scattered on the panel.
-    for (sx, sy) in [(32.0, 184.0), (224.0, 184.0), (118.0, 186.0), (138.0, 186.0), (118.0, 230.0), (138.0, 230.0), (78.0, 207.0), (178.0, 207.0)] {
+    for (sx, sy) in [
+        (32.0, 184.0),
+        (224.0, 184.0),
+        (118.0, 186.0),
+        (138.0, 186.0),
+        (118.0, 230.0),
+        (138.0, 230.0),
+        (78.0, 207.0),
+        (178.0, 207.0),
+    ] {
         draw_rectangle(sx * PX, sy * PX, 1.5 * PX, 1.5 * PX, pal::SCREW);
     }
 
@@ -871,14 +1146,32 @@ fn draw_soviet_markings() {
     let ph = 30.0 * PX;
     draw_rectangle(px0, py0, pw, ph, pal::SOVIET_RED);
     draw_rectangle(px0, py0, pw, ph, pal::RED_DK); // (overwritten below; keeps edge dark)
-    draw_rectangle(px0 + PX, py0 + PX, pw - 2.0 * PX, ph - 2.0 * PX, pal::SOVIET_RED);
+    draw_rectangle(
+        px0 + PX,
+        py0 + PX,
+        pw - 2.0 * PX,
+        ph - 2.0 * PX,
+        pal::SOVIET_RED,
+    );
     draw_rectangle_lines(px0, py0, pw, ph, PX, pal::GOLD_DK);
     let cx = px0 + pw * 0.5;
     draw_star(cx, py0 + 7.5 * PX, 4.0 * PX, pal::GOLD);
     let s1 = 0.7 * PX;
-    text("ВВС", cx - text_width("ВВС", s1) * 0.5, py0 + 13.5 * PX, s1, pal::GOLD_HI);
+    text(
+        "ВВС",
+        cx - text_width("ВВС", s1) * 0.5,
+        py0 + 13.5 * PX,
+        s1,
+        pal::GOLD_HI,
+    );
     let s2 = 0.6 * PX;
-    text("СССР", cx - text_width("СССР", s2) * 0.5, py0 + 21.0 * PX, s2, pal::GOLD_HI);
+    text(
+        "СССР",
+        cx - text_width("СССР", s2) * 0.5,
+        py0 + 21.0 * PX,
+        s2,
+        pal::GOLD_HI,
+    );
 
     // ---- Engraved slogan above the left cluster ----
     let ss = 0.6 * PX;
@@ -891,7 +1184,13 @@ fn draw_soviet_markings() {
     draw_circle_lines(stx, sty, r, 1.5 * PX, pal::SOVIET_RED);
     draw_circle_lines(stx, sty, r - 2.5 * PX, PX, pal::SOVIET_RED);
     let s3 = 0.6 * PX;
-    text("ОТК", stx - text_width("ОТК", s3) * 0.5, sty - 3.0 * PX, s3, pal::SOVIET_RED);
+    text(
+        "ОТК",
+        stx - text_width("ОТК", s3) * 0.5,
+        sty - 3.0 * PX,
+        s3,
+        pal::SOVIET_RED,
+    );
 }
 
 /// One round gauge: rim bezel, face, ticks, optional colored arc, optional lit
@@ -917,7 +1216,13 @@ fn draw_gauge(x: f32, y: f32, rad: f32, accent: Option<Color>, lit: bool, dead: 
         let mut a: f32 = 0.1;
         while a < 1.5 {
             let (s, co) = a.sin_cos();
-            draw_rectangle(x + co * (rad - 2.0 * PX) - 0.6 * PX, y + s * (rad - 2.0 * PX) - 0.6 * PX, 1.4 * PX, 1.4 * PX, c);
+            draw_rectangle(
+                x + co * (rad - 2.0 * PX) - 0.6 * PX,
+                y + s * (rad - 2.0 * PX) - 0.6 * PX,
+                1.4 * PX,
+                1.4 * PX,
+                c,
+            );
             a += 0.16;
         }
     }
@@ -925,7 +1230,13 @@ fn draw_gauge(x: f32, y: f32, rad: f32, accent: Option<Color>, lit: bool, dead: 
     for i in 0..12 {
         let a = i as f32 / 12.0 * std::f32::consts::TAU;
         let (s, co) = a.sin_cos();
-        draw_rectangle(x + co * (rad - 2.5 * PX) - 0.5 * PX, y + s * (rad - 2.5 * PX) - 0.5 * PX, PX, PX, pal::GAUGE_TICK);
+        draw_rectangle(
+            x + co * (rad - 2.5 * PX) - 0.5 * PX,
+            y + s * (rad - 2.5 * PX) - 0.5 * PX,
+            PX,
+            PX,
+            pal::GAUGE_TICK,
+        );
     }
 
     if lit {
@@ -935,7 +1246,14 @@ fn draw_gauge(x: f32, y: f32, rad: f32, accent: Option<Color>, lit: bool, dead: 
     let t = get_time() as f32;
     let a = (x * 0.35).sin() * 1.3 + (t * 0.8 + x * 0.05).sin() * 0.6;
     let (s, co) = a.sin_cos();
-    draw_line(x, y, x + co * (rad - 2.5 * PX), y + s * (rad - 2.5 * PX), PX, pal::NEEDLE);
+    draw_line(
+        x,
+        y,
+        x + co * (rad - 2.5 * PX),
+        y + s * (rad - 2.5 * PX),
+        PX,
+        pal::NEEDLE,
+    );
     draw_circle(x, y, 1.2 * PX, pal::NEEDLE);
     // Glass highlight.
     draw_circle(x - rad * 0.35, y - rad * 0.35, rad * 0.14, pal::CANOPY_EDGE);
@@ -952,7 +1270,13 @@ fn inst_ticks(x: f32, y: f32, rad: f32, n: i32) {
     for i in 0..n {
         let a = i as f32 / n as f32 * TAU;
         let (s, c) = a.sin_cos();
-        draw_rectangle(x + c * (rad - 2.5 * PX) - 0.5 * PX, y + s * (rad - 2.5 * PX) - 0.5 * PX, PX, PX, pal::GAUGE_TICK);
+        draw_rectangle(
+            x + c * (rad - 2.5 * PX) - 0.5 * PX,
+            y + s * (rad - 2.5 * PX) - 0.5 * PX,
+            PX,
+            PX,
+            pal::GAUGE_TICK,
+        );
     }
 }
 fn needle(x: f32, y: f32, len: f32, ang: f32, w: f32, col: Color) {
@@ -961,7 +1285,12 @@ fn needle(x: f32, y: f32, len: f32, ang: f32, w: f32, col: Color) {
 }
 fn inst_hub(x: f32, y: f32) {
     draw_circle(x, y, 1.3 * PX, pal::NEEDLE);
-    draw_circle(x - 0.35 * 2.0 * PX, y - 0.35 * 2.0 * PX, 1.0 * PX, pal::CANOPY_EDGE); // glass glint
+    draw_circle(
+        x - 0.35 * 2.0 * PX,
+        y - 0.35 * 2.0 * PX,
+        1.0 * PX,
+        pal::CANOPY_EDGE,
+    ); // glass glint
 }
 
 /// Map a 0..1 value to a gauge angle sweeping ~240° clockwise through the top.
@@ -976,7 +1305,13 @@ fn inst_airspeed(x: f32, y: f32, rad: f32, kmh: f32) {
     let mut a: f32 = sweep(0.82);
     while a < sweep(1.0) {
         let (s, c) = a.sin_cos();
-        draw_rectangle(x + c * (rad - 2.0 * PX), y + s * (rad - 2.0 * PX), PX, PX, pal::ARC_RED);
+        draw_rectangle(
+            x + c * (rad - 2.0 * PX),
+            y + s * (rad - 2.0 * PX),
+            PX,
+            PX,
+            pal::ARC_RED,
+        );
         a += 0.14;
     }
     let v = (kmh - SPEED_MIN) / (SPEED_MAX - SPEED_MIN);
@@ -990,8 +1325,22 @@ fn inst_altimeter(x: f32, y: f32, rad: f32, alt: f32) {
     // Long hand = hundreds of meters, short hand = thousands.
     let hundreds = (alt / 1000.0).fract();
     let thousands = (alt / 10000.0).clamp(0.0, 1.0);
-    needle(x, y, rad - 4.0 * PX, -PI / 2.0 + hundreds * TAU, PX, pal::NEEDLE);
-    needle(x, y, rad - 6.0 * PX, -PI / 2.0 + thousands * TAU, 1.4 * PX, pal::GAUGE_TICK);
+    needle(
+        x,
+        y,
+        rad - 4.0 * PX,
+        -PI / 2.0 + hundreds * TAU,
+        PX,
+        pal::NEEDLE,
+    );
+    needle(
+        x,
+        y,
+        rad - 6.0 * PX,
+        -PI / 2.0 + thousands * TAU,
+        1.4 * PX,
+        pal::GAUGE_TICK,
+    );
     inst_hub(x, y);
 }
 
@@ -1000,7 +1349,14 @@ fn inst_vsi(x: f32, y: f32, rad: f32, pitch: f32) {
     inst_ticks(x, y, rad, 8);
     // 0 at the 9 o'clock, climb up, dive down.
     let v = (0.5 + pitch / PITCH_LIMIT * 0.45).clamp(0.0, 1.0);
-    needle(x, y, rad - 3.0 * PX, PI - (v - 0.5) * PI * 1.4, PX, pal::NEEDLE);
+    needle(
+        x,
+        y,
+        rad - 3.0 * PX,
+        PI - (v - 0.5) * PI * 1.4,
+        PX,
+        pal::NEEDLE,
+    );
     inst_hub(x, y);
 }
 
@@ -1010,8 +1366,18 @@ fn inst_heading(x: f32, y: f32, rad: f32, yaw: f32) {
     for (i, _c) in ["N", "E", "S", "W"].iter().enumerate() {
         let a = -PI / 2.0 + i as f32 / 4.0 * TAU - yaw;
         let (s, c) = a.sin_cos();
-        let col = if i == 0 { pal::WARN_RED } else { pal::GAUGE_TICK };
-        draw_rectangle(x + c * (rad - 2.5 * PX) - PX, y + s * (rad - 2.5 * PX) - PX, 2.0 * PX, 2.0 * PX, col);
+        let col = if i == 0 {
+            pal::WARN_RED
+        } else {
+            pal::GAUGE_TICK
+        };
+        draw_rectangle(
+            x + c * (rad - 2.5 * PX) - PX,
+            y + s * (rad - 2.5 * PX) - PX,
+            2.0 * PX,
+            2.0 * PX,
+            col,
+        );
     }
     // Fixed aircraft index at the top.
     draw_rectangle(x - 0.5 * PX, y - rad, PX, 3.0 * PX, pal::NEEDLE);
@@ -1022,10 +1388,23 @@ fn inst_turn(x: f32, y: f32, rad: f32, roll: f32) {
     inst_face(x, y, rad);
     // Little aircraft that banks with roll.
     let (s, c) = (roll * 0.6).sin_cos();
-    draw_line(x - c * (rad - 3.0 * PX), y - s * (rad - 3.0 * PX), x + c * (rad - 3.0 * PX), y + s * (rad - 3.0 * PX), 1.4 * PX, pal::NEEDLE);
+    draw_line(
+        x - c * (rad - 3.0 * PX),
+        y - s * (rad - 3.0 * PX),
+        x + c * (rad - 3.0 * PX),
+        y + s * (rad - 3.0 * PX),
+        1.4 * PX,
+        pal::NEEDLE,
+    );
     // Slip ball in a tube at the bottom.
     let bx = x + (roll).clamp(-1.0, 1.0) * rad * 0.5;
-    draw_rectangle(x - rad * 0.6, y + rad * 0.5, rad * 1.2, 2.5 * PX, pal::GUNSIGHT_BODY);
+    draw_rectangle(
+        x - rad * 0.6,
+        y + rad * 0.5,
+        rad * 1.2,
+        2.5 * PX,
+        pal::GUNSIGHT_BODY,
+    );
     draw_circle(bx, y + rad * 0.5 + PX, 1.6 * PX, pal::GAUGE_TICK);
     inst_hub(x, y);
 }
@@ -1063,7 +1442,13 @@ fn inst_attitude(x: f32, y: f32, rad: f32, pitch: f32, roll: f32) {
     }
     let _ = (top, bot);
     // Horizon line + fixed miniature aircraft.
-    draw_rectangle(x - rad * 0.9, y + pitch_off - 0.5 * PX, rad * 1.8, PX, pal::ICE_HI);
+    draw_rectangle(
+        x - rad * 0.9,
+        y + pitch_off - 0.5 * PX,
+        rad * 1.8,
+        PX,
+        pal::ICE_HI,
+    );
     draw_rectangle(x - rad * 0.5, y - 0.5 * PX, rad, PX, pal::NEEDLE);
     draw_rectangle(x - 0.5 * PX, y - 0.5 * PX, PX, 2.0 * PX, pal::NEEDLE);
     draw_circle_lines(x, y, rad, PX, pal::GAUGE_RIM);
@@ -1074,17 +1459,47 @@ fn inst_attitude(x: f32, y: f32, rad: f32, pitch: f32, roll: f32) {
 fn draw_gunsight() {
     use layout::*;
     let rc = REFLECTOR_CY;
-    draw_rectangle(CX - 12.0 * PX, rc, 24.0 * PX, PANEL_TOP - rc + 2.0 * PX, pal::GUNSIGHT_BODY);
-    draw_rectangle(CX - 13.0 * PX, rc - 2.0 * PX, 26.0 * PX, 7.0 * PX, pal::LABEL_PLATE);
+    draw_rectangle(
+        CX - 12.0 * PX,
+        rc,
+        24.0 * PX,
+        PANEL_TOP - rc + 2.0 * PX,
+        pal::GUNSIGHT_BODY,
+    );
+    draw_rectangle(
+        CX - 13.0 * PX,
+        rc - 2.0 * PX,
+        26.0 * PX,
+        7.0 * PX,
+        pal::LABEL_PLATE,
+    );
     draw_rectangle(CX - 11.0 * PX, rc, 22.0 * PX, PX, pal::GUNSIGHT_BODY);
-    draw_rectangle(CX - 11.0 * PX, rc + 2.0 * PX, 22.0 * PX, PX, pal::GUNSIGHT_BODY);
+    draw_rectangle(
+        CX - 11.0 * PX,
+        rc + 2.0 * PX,
+        22.0 * PX,
+        PX,
+        pal::GUNSIGHT_BODY,
+    );
 
-    draw_rectangle(CX - REFLECTOR_R - 3.0 * PX, rc - REFLECTOR_R - 4.0 * PX, (REFLECTOR_R + 3.0 * PX) * 2.0, REFLECTOR_R + 4.0 * PX, pal::GUNSIGHT_BODY);
+    draw_rectangle(
+        CX - REFLECTOR_R - 3.0 * PX,
+        rc - REFLECTOR_R - 4.0 * PX,
+        (REFLECTOR_R + 3.0 * PX) * 2.0,
+        REFLECTOR_R + 4.0 * PX,
+        pal::GUNSIGHT_BODY,
+    );
     draw_circle(CX, rc - 4.0 * PX, REFLECTOR_R, pal::REFLECTOR);
     for i in 0..16u32 {
         let a = i as f32 * 2.3;
         let r = (i as f32 * 1.7 * PX) % REFLECTOR_R;
-        draw_rectangle(CX + a.cos() * r, rc - 4.0 * PX + a.sin() * r, PX, PX, pal::REFLECTOR_SPECK);
+        draw_rectangle(
+            CX + a.cos() * r,
+            rc - 4.0 * PX + a.sin() * r,
+            PX,
+            PX,
+            pal::REFLECTOR_SPECK,
+        );
     }
     draw_circle_lines(CX, rc - 4.0 * PX, REFLECTOR_R, 1.5 * PX, pal::GUNSIGHT_BODY);
 }
@@ -1115,14 +1530,36 @@ fn draw_control_stick(g: &Game) {
     // ---- Shaft: a tapered steel column from the boot up to the grip ----
     let shaft_top = grip_c - up * 12.0 * PX;
     limb(base, 11.0 * PX, shaft_top, 7.0 * PX, pal::JET_MID); // body
-    limb(base + vec2(-3.0 * PX, 0.0), 2.5 * PX, shaft_top + rt * -2.0 * PX, 1.5 * PX, pal::JET_LIGHT); // lit edge
-    limb(base + vec2(3.5 * PX, 0.0), 3.0 * PX, shaft_top + rt * 2.0 * PX, 2.0 * PX, pal::JET_DARK); // shaded edge
+    limb(
+        base + vec2(-3.0 * PX, 0.0),
+        2.5 * PX,
+        shaft_top + rt * -2.0 * PX,
+        1.5 * PX,
+        pal::JET_LIGHT,
+    ); // lit edge
+    limb(
+        base + vec2(3.5 * PX, 0.0),
+        3.0 * PX,
+        shaft_top + rt * 2.0 * PX,
+        2.0 * PX,
+        pal::JET_DARK,
+    ); // shaded edge
 
     // ---- Rubber boot / gaiter where the shaft passes through the floor ----
     for k in 0..4 {
         let fy = RH - k as f32 * 7.0 * PX;
         let w = (26.0 - k as f32 * 4.0) * PX;
-        draw_rectangle(CX - w * 0.5 + lean * k as f32 * 2.0 * PX, fy - 5.0 * PX, w, 5.0 * PX, if k % 2 == 0 { pal::CONSOLE_DK } else { pal::CONSOLE });
+        draw_rectangle(
+            CX - w * 0.5 + lean * k as f32 * 2.0 * PX,
+            fy - 5.0 * PX,
+            w,
+            5.0 * PX,
+            if k % 2 == 0 {
+                pal::CONSOLE_DK
+            } else {
+                pal::CONSOLE
+            },
+        );
     }
 
     // ---- Metal collar at the base of the grip ----
@@ -1139,23 +1576,63 @@ fn draw_control_stick(g: &Game) {
     let g_bl = p(-8.0 * PX, -11.0 * PX);
     quad2(g_tl, g_tr, g_br, g_bl, pal::STICK_GRIP);
     // Rounded top cap.
-    draw_circle(p(-4.0 * PX, 16.0 * PX).x, p(-4.0 * PX, 16.0 * PX).y, 5.0 * PX, pal::STICK_GRIP);
-    draw_circle(p(4.0 * PX, 16.0 * PX).x, p(4.0 * PX, 16.0 * PX).y, 5.0 * PX, pal::STICK_GRIP);
+    draw_circle(
+        p(-4.0 * PX, 16.0 * PX).x,
+        p(-4.0 * PX, 16.0 * PX).y,
+        5.0 * PX,
+        pal::STICK_GRIP,
+    );
+    draw_circle(
+        p(4.0 * PX, 16.0 * PX).x,
+        p(4.0 * PX, 16.0 * PX).y,
+        5.0 * PX,
+        pal::STICK_GRIP,
+    );
     // Form shading: lit left edge, dark right edge.
-    quad2(p(-9.0 * PX, 15.0 * PX), p(-6.0 * PX, 15.0 * PX), p(-5.0 * PX, -9.0 * PX), p(-8.0 * PX, -9.0 * PX), pal::CANOPY_EDGE);
-    quad2(p(6.0 * PX, 15.0 * PX), p(9.0 * PX, 15.0 * PX), p(8.0 * PX, -9.0 * PX), p(5.0 * PX, -9.0 * PX), pal::REFLECTOR_SPECK);
+    quad2(
+        p(-9.0 * PX, 15.0 * PX),
+        p(-6.0 * PX, 15.0 * PX),
+        p(-5.0 * PX, -9.0 * PX),
+        p(-8.0 * PX, -9.0 * PX),
+        pal::CANOPY_EDGE,
+    );
+    quad2(
+        p(6.0 * PX, 15.0 * PX),
+        p(9.0 * PX, 15.0 * PX),
+        p(8.0 * PX, -9.0 * PX),
+        p(5.0 * PX, -9.0 * PX),
+        pal::REFLECTOR_SPECK,
+    );
     // Finger grooves across the front.
     for k in 0..3 {
         let gy = 8.0 * PX - k as f32 * 7.0 * PX;
-        draw_line(p(-8.0 * PX, gy).x, p(-8.0 * PX, gy).y, p(8.0 * PX, gy).x, p(8.0 * PX, gy).y, PX, pal::REFLECTOR);
+        draw_line(
+            p(-8.0 * PX, gy).x,
+            p(-8.0 * PX, gy).y,
+            p(8.0 * PX, gy).x,
+            p(8.0 * PX, gy).y,
+            PX,
+            pal::REFLECTOR,
+        );
     }
 
     // ---- Gun trigger on the lower front of the grip (reddens + kicks on fire) ----
     let trig_c = if firing { pal::MUZZLE } else { pal::LEVER };
     let tkick = if firing { 2.0 * PX } else { 0.0 };
-    quad2(p(-12.0 * PX + tkick, 2.0 * PX), p(-8.0 * PX, 4.0 * PX), p(-8.0 * PX, -4.0 * PX), p(-12.0 * PX + tkick, -4.0 * PX), trig_c);
+    quad2(
+        p(-12.0 * PX + tkick, 2.0 * PX),
+        p(-8.0 * PX, 4.0 * PX),
+        p(-8.0 * PX, -4.0 * PX),
+        p(-12.0 * PX + tkick, -4.0 * PX),
+        trig_c,
+    );
     if firing {
-        draw_circle(p(-13.0 * PX, -1.0 * PX).x, p(-13.0 * PX, -1.0 * PX).y, 2.0 * PX, pal::MUZZLE); // spark
+        draw_circle(
+            p(-13.0 * PX, -PX).x,
+            p(-13.0 * PX, -PX).y,
+            2.0 * PX,
+            pal::MUZZLE,
+        ); // spark
     }
 
     // ---- Top of the grip: fire button, trim coolie-hat, launch button ----
@@ -1165,8 +1642,20 @@ fn draw_control_stick(g: &Game) {
     draw_rectangle(fb.x - 2.0 * PX, fb.y - 2.0 * PX, 4.0 * PX, 4.0 * PX, fire_c);
     // Trim "coolie hat": a small dark 4-way switch.
     let hat = p(4.0 * PX, 12.0 * PX);
-    draw_rectangle(hat.x - 2.5 * PX, hat.y - 1.0 * PX, 5.0 * PX, 2.0 * PX, pal::JET_DARK);
-    draw_rectangle(hat.x - 1.0 * PX, hat.y - 2.5 * PX, 2.0 * PX, 5.0 * PX, pal::JET_DARK);
+    draw_rectangle(
+        hat.x - 2.5 * PX,
+        hat.y - 1.0 * PX,
+        5.0 * PX,
+        2.0 * PX,
+        pal::JET_DARK,
+    );
+    draw_rectangle(
+        hat.x - 1.0 * PX,
+        hat.y - 2.5 * PX,
+        2.0 * PX,
+        5.0 * PX,
+        pal::JET_DARK,
+    );
     draw_rectangle(hat.x - PX, hat.y - PX, 2.0 * PX, 2.0 * PX, pal::JET_MID);
     // Missile launch button on the very top (lights on launch, depresses).
     let msl_c = if missile { pal::MUZZLE } else { pal::ARC_GREEN };
@@ -1201,9 +1690,21 @@ fn draw_reticle() {
     let r = RETICLE_R;
     draw_circle_lines(CX, CY, r, 1.5 * PX, pal::RETICLE);
     draw_circle(CX, CY, 1.2 * PX, pal::RETICLE);
-    draw_rectangle(CX - 0.75 * PX, CY - r - 3.0 * PX, 1.5 * PX, 3.0 * PX, pal::RETICLE);
+    draw_rectangle(
+        CX - 0.75 * PX,
+        CY - r - 3.0 * PX,
+        1.5 * PX,
+        3.0 * PX,
+        pal::RETICLE,
+    );
     draw_rectangle(CX - 0.75 * PX, CY + r, 1.5 * PX, 3.0 * PX, pal::RETICLE);
-    draw_rectangle(CX - r - 3.0 * PX, CY - 0.75 * PX, 3.0 * PX, 1.5 * PX, pal::RETICLE);
+    draw_rectangle(
+        CX - r - 3.0 * PX,
+        CY - 0.75 * PX,
+        3.0 * PX,
+        1.5 * PX,
+        pal::RETICLE,
+    );
     draw_rectangle(CX + r, CY - 0.75 * PX, 3.0 * PX, 1.5 * PX, pal::RETICLE);
 }
 
@@ -1213,7 +1714,13 @@ fn draw_rail_boxes() {
         draw_rectangle(bx, 92.0 * PX, 24.0 * PX, 16.0 * PX, pal::GUNSIGHT_BODY);
         draw_rectangle(bx, 92.0 * PX, 24.0 * PX, PX, pal::CANOPY_EDGE);
         for i in 0..3 {
-            draw_rectangle(bx + 4.0 * PX + i as f32 * 7.0 * PX, 101.0 * PX, 3.0 * PX, 3.0 * PX, pal::SWITCH_RED);
+            draw_rectangle(
+                bx + 4.0 * PX + i as f32 * 7.0 * PX,
+                101.0 * PX,
+                3.0 * PX,
+                3.0 * PX,
+                pal::SWITCH_RED,
+            );
         }
     }
 }
@@ -1224,8 +1731,20 @@ fn draw_muzzle() {
     let gy = PANEL_TOP - 2.0 * PX;
     draw_line(CX - 22.0 * PX, gy, CX, CY, 1.5 * PX, pal::MUZZLE);
     draw_line(CX + 22.0 * PX, gy, CX, CY, 1.5 * PX, pal::MUZZLE);
-    draw_rectangle(CX - 24.0 * PX, gy - 2.0 * PX, 4.0 * PX, 4.0 * PX, pal::MUZZLE);
-    draw_rectangle(CX + 20.0 * PX, gy - 2.0 * PX, 4.0 * PX, 4.0 * PX, pal::MUZZLE);
+    draw_rectangle(
+        CX - 24.0 * PX,
+        gy - 2.0 * PX,
+        4.0 * PX,
+        4.0 * PX,
+        pal::MUZZLE,
+    );
+    draw_rectangle(
+        CX + 20.0 * PX,
+        gy - 2.0 * PX,
+        4.0 * PX,
+        4.0 * PX,
+        pal::MUZZLE,
+    );
 }
 
 fn fract(v: f32) -> f32 {
@@ -1237,7 +1756,11 @@ fn draw_damage_smoke(g: &Game) {
     use layout::*;
     // Engine damage, a fuel fire, or a badly bleeding hull all stream smoke; a fuel
     // fire makes it thick and black with flame licking off the nose.
-    let intensity = g.dmg.engine.max(g.dmg.fuel).max(((50.0 - g.hp).max(0.0) / 50.0) * 0.7);
+    let intensity = g
+        .dmg
+        .engine
+        .max(g.dmg.fuel)
+        .max(((50.0 - g.hp).max(0.0) / 50.0) * 0.7);
     if intensity < 0.05 {
         return;
     }
@@ -1253,13 +1776,23 @@ fn draw_damage_smoke(g: &Game) {
         let a = (1.0 - life) * (0.45 + 0.4 * fire) * intensity;
         // A fuel fire sooties the smoke much darker.
         let c = if fire > 0.4 {
-            if (i & 1) == 0 { pal::CHAR } else { pal::SMOKE_DARK }
+            if (i & 1) == 0 {
+                pal::CHAR
+            } else {
+                pal::SMOKE_DARK
+            }
         } else if (i & 1) == 0 {
             pal::SMOKE_DARK
         } else {
             pal::SMOKE_LIGHT
         };
-        draw_rectangle(x - sz * 0.5, y - sz * 0.5, sz, sz, Color::new(c.r, c.g, c.b, a));
+        draw_rectangle(
+            x - sz * 0.5,
+            y - sz * 0.5,
+            sz,
+            sz,
+            Color::new(c.r, c.g, c.b, a),
+        );
         // Flame flicker at the base of the smoke column when fuel is burning.
         if fire > 0.3 && life < 0.3 && (fract((i as f32 + (t * 9.0).floor()) * 12.9) > 0.5) {
             draw_rectangle(x - sz * 0.3, y, sz * 0.6, sz * 0.8, pal::EXP_OUTER);
@@ -1289,7 +1822,13 @@ fn draw_canopy_ice(g: &Game) {
             let grow = (ice - appear).clamp(0.0, 1.0);
             let s = (1.0 + grow * 3.5 + fx * 2.0) * PX;
             let a = (0.45 + 0.45 * grow) * 0.9;
-            draw_rectangle(x, y, s, s, Color::new(pal::FROST.r, pal::FROST.g, pal::FROST.b, a));
+            draw_rectangle(
+                x,
+                y,
+                s,
+                s,
+                Color::new(pal::FROST.r, pal::FROST.g, pal::FROST.b, a),
+            );
         }
     }
 
@@ -1325,31 +1864,72 @@ fn draw_ice_cracks(ice: f32) {
             y = ny;
         }
     }
-    draw_rectangle(ox - 2.0 * PX, oy - 2.0 * PX, 4.0 * PX, 4.0 * PX, Color::new(0.85, 0.92, 1.0, (0.4 + ice * 0.4).min(0.85)));
+    draw_rectangle(
+        ox - 2.0 * PX,
+        oy - 2.0 * PX,
+        4.0 * PX,
+        4.0 * PX,
+        Color::new(0.85, 0.92, 1.0, (0.4 + ice * 0.4).min(0.85)),
+    );
 }
 
 /// Master-caution and fire lamps plus a life-support status screen.
 fn draw_warnings(g: &Game) {
     use layout::*;
     let t = get_time();
-    let any = g.dmg.canopy.max(g.dmg.engine).max(g.dmg.left_wing).max(g.dmg.right_wing);
+    let any = g
+        .dmg
+        .canopy
+        .max(g.dmg.engine)
+        .max(g.dmg.left_wing)
+        .max(g.dmg.right_wing);
     if (g.hp < 60.0 || any > 0.1) && (t * 3.0) as i32 % 2 == 0 {
-        draw_rectangle(CX - 96.0 * PX, PANEL_TOP - 6.0 * PX, 16.0 * PX, 6.0 * PX, pal::CAUTION);
+        draw_rectangle(
+            CX - 96.0 * PX,
+            PANEL_TOP - 6.0 * PX,
+            16.0 * PX,
+            6.0 * PX,
+            pal::CAUTION,
+        );
     }
     if g.dmg.engine > 0.4 && (t * 6.0) as i32 % 2 == 0 {
-        draw_rectangle(CX + 80.0 * PX, PANEL_TOP - 6.0 * PX, 16.0 * PX, 6.0 * PX, pal::WARN_RED);
+        draw_rectangle(
+            CX + 80.0 * PX,
+            PANEL_TOP - 6.0 * PX,
+            16.0 * PX,
+            6.0 * PX,
+            pal::WARN_RED,
+        );
     }
     // Life-support CRT: status bars, red where a system is damaged.
     let sx = 6.0 * PX;
     let sy = PANEL_TOP + 20.0 * PX;
     draw_rectangle(sx, sy, 22.0 * PX, 18.0 * PX, pal::WARN_SCREEN);
     let rows = [
-        if g.hp < 40.0 { pal::WARN_RED } else { pal::WARN_TEXT },
-        if g.dmg.canopy > 0.1 { pal::WARN_RED } else { pal::WARN_TEXT },
-        if g.dmg.engine > 0.1 { pal::WARN_RED } else { pal::WARN_TEXT },
+        if g.hp < 40.0 {
+            pal::WARN_RED
+        } else {
+            pal::WARN_TEXT
+        },
+        if g.dmg.canopy > 0.1 {
+            pal::WARN_RED
+        } else {
+            pal::WARN_TEXT
+        },
+        if g.dmg.engine > 0.1 {
+            pal::WARN_RED
+        } else {
+            pal::WARN_TEXT
+        },
     ];
     for (i, col) in rows.iter().enumerate() {
-        draw_rectangle(sx + 2.0 * PX, sy + 2.0 * PX + i as f32 * 5.0 * PX, 18.0 * PX, 3.0 * PX, *col);
+        draw_rectangle(
+            sx + 2.0 * PX,
+            sy + 2.0 * PX + i as f32 * 5.0 * PX,
+            18.0 * PX,
+            3.0 * PX,
+            *col,
+        );
     }
 }
 

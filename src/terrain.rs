@@ -81,6 +81,39 @@ pub fn is_open_water(x: f32, z: f32) -> bool {
     n > 0.35
 }
 
+/// If the player at `pos` has flown into the body of a tall berg or ice structure,
+/// return a crash message for it. Flat ice/water and thin flagpoles don't count —
+/// this only bites when you're down low among the bergs. The collision cylinder is
+/// a little tighter than the drawn silhouette so you don't clip invisible walls.
+pub fn struck_feature(features: &[Feature], pos: Vec3) -> Option<&'static str> {
+    for f in features {
+        if f.kind.is_flat() || f.kind == Kind::Flag {
+            continue;
+        }
+        let top = GROUND_Y + f.size; // features sit on the sea, rising `size` meters
+                                     // Only count a hit when you're genuinely down in the lower body of the berg,
+                                     // not skimming over its top.
+        if pos.y > top * 0.80 {
+            continue;
+        }
+        // A tight collision cylinder around the trunk — well inside the drawn
+        // silhouette and capped, so you only crash on a real fly-into, never a
+        // near-miss off to the side.
+        let radius = (f.size * f.kind.width_factor() * 0.22).clamp(10.0, 55.0);
+        let dx = pos.x - f.pos.x;
+        let dz = pos.z - f.pos.z;
+        if dx * dx + dz * dz < radius * radius {
+            return Some(match f.kind {
+                Kind::Pinnacle | Kind::Peak => "FLEW INTO AN ICE PEAK",
+                Kind::Arch => "CLIPPED AN ICE ARCH",
+                Kind::Rock => "SMASHED INTO A ROCK STACK",
+                _ => "SLAMMED INTO AN ICEBERG",
+            });
+        }
+    }
+    None
+}
+
 fn spawn(center: Vec3, kind: Kind, r_min: f32, r_max: f32) -> Feature {
     let a = rand::gen_range(0.0, TAU);
     let r = rand::gen_range(r_min, r_max);
@@ -124,7 +157,12 @@ fn rand_patch() -> Kind {
 pub fn field(player: Vec3) -> Vec<Feature> {
     let mut v = Vec::with_capacity(ICEBERG_COUNT + PATCH_COUNT);
     for _ in 0..ICEBERG_COUNT {
-        v.push(spawn(player, rand_berg(), ICEBERG_FIELD_MIN, ICEBERG_RING_MAX));
+        v.push(spawn(
+            player,
+            rand_berg(),
+            ICEBERG_FIELD_MIN,
+            ICEBERG_RING_MAX,
+        ));
     }
     for _ in 0..PATCH_COUNT {
         v.push(spawn(player, rand_patch(), PATCH_RING_MIN, PATCH_RING_MAX));
@@ -140,7 +178,11 @@ pub fn update(features: &mut [Feature], player: Vec3) {
         let dx = f.pos.x - player.x;
         let dz = f.pos.z - player.z;
         let d = (dx * dx + dz * dz).sqrt();
-        let recycle = if f.kind.is_flat() { PATCH_RECYCLE_DIST } else { ICEBERG_RECYCLE_DIST };
+        let recycle = if f.kind.is_flat() {
+            PATCH_RECYCLE_DIST
+        } else {
+            ICEBERG_RECYCLE_DIST
+        };
         if d > recycle {
             let (rmin, rmax) = if f.kind.is_flat() {
                 (PATCH_RING_MIN, PATCH_RING_MAX)
@@ -162,7 +204,10 @@ pub fn day_light(clock: f32) -> f32 {
 
 pub fn draw(features: &[Feature], player: Vec3, yaw: f32, pitch: f32, clock: f32) {
     let light = day_light(clock);
-    let mut sorted: Vec<(f32, &Feature)> = features.iter().map(|f| ((f.pos - player).length(), f)).collect();
+    let mut sorted: Vec<(f32, &Feature)> = features
+        .iter()
+        .map(|f| ((f.pos - player).length(), f))
+        .collect();
     sorted.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
 
     for (_d, f) in sorted {
@@ -174,7 +219,7 @@ pub fn draw(features: &[Feature], player: Vec3, yaw: f32, pitch: f32, clock: f32
             let scale = r / ENEMY_RADIUS;
             let h = f.size * scale;
             let w = f.size * f.kind.width_factor() * scale;
-            if h < CHUNK || by < -RH || by > 2.0 * RH {
+            if h < CHUNK || !(-RH..=2.0 * RH).contains(&by) {
                 continue;
             }
             match f.kind {
@@ -196,12 +241,23 @@ fn draw_flat(f: &Feature, player: Vec3, yaw: f32, pitch: f32, light: f32) {
     let (fill, outline) = match f.kind {
         Kind::Ocean => (pal::OCEAN_DEEP, pal::OCEAN_MID),
         Kind::Lead => (pal::LEAD_DARK, pal::OCEAN_DEEP),
-        Kind::Floe => (if f.seed % 2 == 0 { pal::FLOE_HI } else { pal::FLOE_MID }, pal::ICE_OUTLINE),
+        Kind::Floe => (
+            if f.seed.is_multiple_of(2) {
+                pal::FLOE_HI
+            } else {
+                pal::FLOE_MID
+            },
+            pal::ICE_OUTLINE,
+        ),
         _ => return,
     };
     // Project center + extent points to get a screen ellipse (foreshortened).
     let center = project(f.pos - player, yaw, pitch);
-    let right = project(f.pos + vec3(f.size * f.aspect, 0.0, 0.0) - player, yaw, pitch);
+    let right = project(
+        f.pos + vec3(f.size * f.aspect, 0.0, 0.0) - player,
+        yaw,
+        pitch,
+    );
     let near = project(f.pos + vec3(0.0, 0.0, -f.size) - player, yaw, pitch);
     let far = project(f.pos + vec3(0.0, 0.0, f.size) - player, yaw, pitch);
     let (cx, _cyp) = match center {
@@ -242,7 +298,23 @@ fn draw_flat(f: &Feature, player: Vec3, yaw: f32, pitch: f32, light: f32) {
 
 /// Rasterize a formation as fat vertical columns whose heights follow `profile`
 /// (u in -1..1 across the width → height fraction 0..1). Diagonals stair-step.
-fn columns<F: Fn(f32) -> f32>(bx: f32, by: f32, w: f32, h: f32, light: f32, body: Color, hi: Color, shadow: Color, out: Color, waterline: Option<Color>, profile: F) {
+///
+/// Takes the geometry, lighting and full shading palette as flat parameters — for a
+/// low-level rasterizer these read more clearly inline than wrapped in a struct.
+#[allow(clippy::too_many_arguments)]
+fn columns<F: Fn(f32) -> f32>(
+    bx: f32,
+    by: f32,
+    w: f32,
+    h: f32,
+    light: f32,
+    body: Color,
+    hi: Color,
+    shadow: Color,
+    out: Color,
+    waterline: Option<Color>,
+    profile: F,
+) {
     let left = bx - w * 0.5;
     let n = ((w / CHUNK).ceil() as i32).max(1);
     for c in 0..n {
@@ -262,14 +334,29 @@ fn columns<F: Fn(f32) -> f32>(bx: f32, by: f32, w: f32, h: f32, light: f32, body
         draw_rectangle(x, top, CHUNK + 0.6, PX, shade(out, light)); // dark top rim = outline
     }
     if let Some(wl) = waterline {
-        draw_rectangle(snap(left) - CHUNK, by - 2.0 * PX, w + 2.0 * CHUNK, 3.0 * PX, shade(wl, light));
+        draw_rectangle(
+            snap(left) - CHUNK,
+            by - 2.0 * PX,
+            w + 2.0 * CHUNK,
+            3.0 * PX,
+            shade(wl, light),
+        );
     }
 }
 
 fn draw_peak(bx: f32, by: f32, w: f32, h: f32, seed: u32, light: f32) {
     let s = seed as f32;
     columns(
-        bx, by, w, h, light, pal::ICE_MID, pal::ICE_HI, pal::ICE_SHADOW, pal::ICE_OUTLINE, Some(pal::ICE_BLUE),
+        bx,
+        by,
+        w,
+        h,
+        light,
+        pal::ICE_MID,
+        pal::ICE_HI,
+        pal::ICE_SHADOW,
+        pal::ICE_OUTLINE,
+        Some(pal::ICE_BLUE),
         |u| {
             let a = (hashf(s, 1.0) - 0.5) * 0.3;
             let main = (1.0 - (u - a).abs()).clamp(0.0, 1.0);
@@ -281,10 +368,22 @@ fn draw_peak(bx: f32, by: f32, w: f32, h: f32, seed: u32, light: f32) {
 
 fn draw_pinnacle(bx: f32, by: f32, w: f32, h: f32, light: f32) {
     columns(
-        bx, by, w, h, light, pal::ICE_MID, pal::ICE_HI, pal::ICE_SHADOW, pal::ICE_OUTLINE, Some(pal::ICE_BLUE),
+        bx,
+        by,
+        w,
+        h,
+        light,
+        pal::ICE_MID,
+        pal::ICE_HI,
+        pal::ICE_SHADOW,
+        pal::ICE_OUTLINE,
+        Some(pal::ICE_BLUE),
         |u| {
-            let spike = |center: f32, ht: f32| (1.0 - ((u - center).abs() / 0.28)).clamp(0.0, 1.0) * ht;
-            spike(0.0, 1.0).max(spike(-0.5, 0.62)).max(spike(0.55, 0.75))
+            let spike =
+                |center: f32, ht: f32| (1.0 - ((u - center).abs() / 0.28)).clamp(0.0, 1.0) * ht;
+            spike(0.0, 1.0)
+                .max(spike(-0.5, 0.62))
+                .max(spike(0.55, 0.75))
         },
     );
 }
@@ -292,7 +391,16 @@ fn draw_pinnacle(bx: f32, by: f32, w: f32, h: f32, light: f32) {
 fn draw_rock(bx: f32, by: f32, w: f32, h: f32, seed: u32, light: f32) {
     let s = seed as f32;
     columns(
-        bx, by, w, h * 0.7, light, pal::ROCK, pal::ROCK_HI, pal::ROCK_DK, pal::ROCK_DK, None,
+        bx,
+        by,
+        w,
+        h * 0.7,
+        light,
+        pal::ROCK,
+        pal::ROCK_HI,
+        pal::ROCK_DK,
+        pal::ROCK_DK,
+        None,
         |u| {
             let base = (1.0 - u.abs() * 0.9).clamp(0.0, 1.0);
             base * (0.65 + 0.35 * hashf(s, (u * 7.0).floor()))
@@ -326,7 +434,13 @@ fn draw_tabular(bx: f32, by: f32, w: f32, h: f32, seed: u32, light: f32) {
     draw_rectangle(left, top, PX, h2, hi); // bright left edge
     draw_rectangle(left + w2 - PX, top, PX, h2, out); // right outline
     let _ = seed;
-    draw_rectangle(left - CHUNK, by - 2.0 * PX, w2 + 2.0 * CHUNK, 3.0 * PX, shade(pal::ICE_BLUE, light));
+    draw_rectangle(
+        left - CHUNK,
+        by - 2.0 * PX,
+        w2 + 2.0 * CHUNK,
+        3.0 * PX,
+        shade(pal::ICE_BLUE, light),
+    );
 }
 
 // ---- Soviet flag on a pole -------------------------------------------------
@@ -343,9 +457,27 @@ pub fn draw_flag(bx: f32, by: f32, h: f32, seed: u32, light: f32) {
     let pw = (snap(h * 0.05)).max(PX);
 
     // Pole + a gold finial ball on top.
-    draw_rectangle(pole_x - pw * 0.5, pole_top, pw + 0.6, snap(h) + 0.6, shade(pal::FLAG_POLE, light));
-    draw_rectangle(pole_x - pw * 0.5, pole_top, PX, snap(h) + 0.6, shade(pal::FLAG_POLE_HI, light));
-    draw_rectangle(pole_x - CHUNK * 0.5, pole_top - CHUNK, CHUNK + 0.6, CHUNK + 0.6, shade(pal::GOLD, light));
+    draw_rectangle(
+        pole_x - pw * 0.5,
+        pole_top,
+        pw + 0.6,
+        snap(h) + 0.6,
+        shade(pal::FLAG_POLE, light),
+    );
+    draw_rectangle(
+        pole_x - pw * 0.5,
+        pole_top,
+        PX,
+        snap(h) + 0.6,
+        shade(pal::FLAG_POLE_HI, light),
+    );
+    draw_rectangle(
+        pole_x - CHUNK * 0.5,
+        pole_top - CHUNK,
+        CHUNK + 0.6,
+        CHUNK + 0.6,
+        shade(pal::GOLD, light),
+    );
 
     // Banner at the top third of the pole, built as a grid of fat cells that
     // flutter more toward the free edge.
@@ -373,7 +505,13 @@ pub fn draw_flag(bx: f32, by: f32, h: f32, seed: u32, light: f32) {
             let y = pole_top + r as f32 * CHUNK + off;
             // A few folds: darker cells along diagonals and the trailing edge.
             let fold = (c + r) % 5 == 0 || c == cols - 1;
-            draw_rectangle(x, y, CHUNK + 0.6, CHUNK + 0.6, if fold { reddk } else { red });
+            draw_rectangle(
+                x,
+                y,
+                CHUNK + 0.6,
+                CHUNK + 0.6,
+                if fold { reddk } else { red },
+            );
         }
     }
 
@@ -391,7 +529,13 @@ pub fn draw_flag(bx: f32, by: f32, h: f32, seed: u32, light: f32) {
 /// A small gold star (chunky plus/diamond).
 fn flag_star(x0: f32, y0: f32, gold: Color) {
     for &(c, r) in &[(1i32, 0i32), (0, 1), (1, 1), (2, 1), (1, 2)] {
-        draw_rectangle(x0 + c as f32 * CHUNK, y0 + r as f32 * CHUNK, CHUNK + 0.6, CHUNK + 0.6, gold);
+        draw_rectangle(
+            x0 + c as f32 * CHUNK,
+            y0 + r as f32 * CHUNK,
+            CHUNK + 0.6,
+            CHUNK + 0.6,
+            gold,
+        );
     }
 }
 
@@ -401,16 +545,32 @@ fn flag_emblem_full(x0: f32, y0: f32, gold: Color) {
     let cells: &[(i32, i32)] = &[
         // star
         (2, 0),
-        (1, 1), (2, 1), (3, 1),
+        (1, 1),
+        (2, 1),
+        (3, 1),
         (2, 2),
         // sickle (an arc opening up-right)
-        (1, 4), (1, 5), (2, 6), (3, 6), (4, 5), (4, 4),
+        (1, 4),
+        (1, 5),
+        (2, 6),
+        (3, 6),
+        (4, 5),
+        (4, 4),
         // hammer (handle + head crossing the sickle)
-        (2, 4), (3, 3), (4, 2),
-        (3, 2), (4, 3),
+        (2, 4),
+        (3, 3),
+        (4, 2),
+        (3, 2),
+        (4, 3),
     ];
     for &(c, r) in cells {
-        draw_rectangle(x0 + c as f32 * CHUNK, y0 + r as f32 * CHUNK, CHUNK + 0.6, CHUNK + 0.6, gold);
+        draw_rectangle(
+            x0 + c as f32 * CHUNK,
+            y0 + r as f32 * CHUNK,
+            CHUNK + 0.6,
+            CHUNK + 0.6,
+            gold,
+        );
     }
 }
 
@@ -432,5 +592,11 @@ fn draw_arch(bx: f32, by: f32, w: f32, h: f32, light: f32) {
     draw_rectangle(left, top, w2 + 0.6, PX, out);
     draw_rectangle(left, top, PX, spanh, hi);
     draw_rectangle(left + w2 - PX, by - legh, PX, legh, out);
-    draw_rectangle(left - CHUNK, by - 2.0 * PX, w2 + 2.0 * CHUNK, 3.0 * PX, shade(pal::ICE_BLUE, light));
+    draw_rectangle(
+        left - CHUNK,
+        by - 2.0 * PX,
+        w2 + 2.0 * CHUNK,
+        3.0 * PX,
+        shade(pal::ICE_BLUE, light),
+    );
 }

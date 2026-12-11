@@ -25,7 +25,7 @@ pub struct Missile {
 /// Which parts of your jet are damaged (0 = fine, 1 = wrecked).
 #[derive(Default)]
 pub struct Damage {
-    pub left_wing: f32,  // swept wing: roll bite + unwanted bank
+    pub left_wing: f32, // swept wing: roll bite + unwanted bank
     pub right_wing: f32,
     pub canopy: f32, // armored glass shatters -> ice + wind blast, pilot exposed
     pub engine: f32, // Klimov VK-1 in the tail: smoke + lost thrust
@@ -42,8 +42,8 @@ pub enum Phase {
     Liftoff,
     Flying,
     Crashing,
-    Dead,     // the burning wreck (went down on the ice, or rammed a jet)
-    Ditched,  // plunged into open water: sinking + flooding + freezing
+    Dead,    // the burning wreck (went down on the ice, or rammed a jet)
+    Ditched, // plunged into open water: sinking + flooding + freezing
 }
 
 /// Time-of-day: a dynamic sunrise, or one of four fixed presets (cycle with T).
@@ -92,28 +92,35 @@ pub struct Game {
     pub yaw: f32,
     pub pitch: f32,
     pub roll: f32,
-    pub speed: f32, // airspeed in km/h (drives the readout and world motion)
+    pub speed: f32,     // airspeed in km/h (drives the readout and world motion)
+    pub thrust: f32,    // current spooled engine thrust (km/h/s), lags the throttle setting
+    pub gload: f32,     // smoothed load factor in g's (+ pulling, − pushing)
+    pub stalling: bool, // wing is stalled this frame (too slow for the g being pulled)
     pub enemies: Vec<Enemy>,
-    pub bullets: Vec<Bullet>, // enemy tracers in flight
+    pub bullets: Vec<Bullet>,   // enemy tracers in flight
     pub missiles: Vec<Missile>, // your missiles in flight
     pub icebergs: Vec<Feature>,
     pub score: i32,
     pub kills: i32,
-    pub ammo_missiles: i32, // loaded missiles ready to fire
+    pub ammo_missiles: i32,    // loaded missiles ready to fire
     pub awarded_missiles: i32, // how many we've granted so far
     pub hp: f32,
     pub dmg: Damage,
-    pub ice: f32, // cockpit icing, 0..1 — grows over time once the glass is shot
+    pub ice: f32,     // cockpit icing, 0..1 — grows over time once the glass is shot
     pub hypoxia: f32, // oxygen starvation at altitude, 0..1 (grays out the pilot)
     pub blacked_out: bool, // passed out from hypoxia — no control until you come to
     pub flameout: bool, // engine flamed out in the thin air up high (relights on descent)
     pub hit_grace: f32, // i-frames after a hit
-    pub shake: f32, // current camera-shake intensity
+    pub shake: f32,   // current camera-shake intensity
     pub fire_cooldown: f32,
     pub muzzle: f32,
     pub firing: bool, // guns held this frame (keyboard or pad) — drives the trigger
     pub airbrake: bool, // air brakes deployed this frame (bleeds speed fast)
-    pub boost: bool, // throttle firewalled this frame (surges toward Vmax)
+    pub boost: bool,  // throttle firewalled this frame (surges toward Vmax)
+    pub barrel_t: f32, // time left in the current barrel roll (0 = not rolling; i-frames while >0)
+    pub barrel_dir: f32, // +1 / -1 roll direction
+    pub barrel_roll: f32, // extra view-roll angle from the maneuver (rad), on top of the bank
+    pub dizzy: f32,   // disorientation from over-rolling, 0..1
     pub gun_heat: f32, // 0..1 barrel heat; holding the trigger down cooks it
     pub gun_overheated: bool, // barrels cooked — locked out until they cool back down
     pub stick_x: f32, // combined lateral stick input (-1..1), for the cockpit stick
@@ -122,17 +129,17 @@ pub struct Game {
     pub over: bool,
     pub reason: &'static str, // why the run ended
     pub time_mode: TimeMode,
-    pub clock: f32, // 0..1 over a full day
+    pub clock: f32,                  // 0..1 over a full day
     pub wx: crate::weather::Weather, // living Arctic weather
-    pub elapsed: f32, // seconds survived
-    pub wave: i32, // current round, 1-based (0 before the first scramble)
-    pub wave_to_spawn: i32, // jets of this round not yet scrambled
-    pub wave_break: f32, // intermission timer between cleared rounds (0 = fighting)
-    pub sensitivity: f32, // steering sensitivity multiplier (set from the app)
+    pub elapsed: f32,                // seconds survived
+    pub wave: i32,                   // current round, 1-based (0 before the first scramble)
+    pub wave_to_spawn: i32,          // jets of this round not yet scrambled
+    pub wave_break: f32,             // intermission timer between cleared rounds (0 = fighting)
+    pub sensitivity: f32,            // steering sensitivity multiplier (set from the app)
     pub phase: Phase,
-    pub liftoff_t: f32, // seconds into the scramble climb
-    pub crash_t: f32, // seconds into the death dive
-    pub death_t: f32, // seconds since the final impact (drives the cockpit fire)
+    pub liftoff_t: f32,  // seconds into the scramble climb
+    pub crash_t: f32,    // seconds into the death dive
+    pub death_t: f32,    // seconds since the final impact (drives the cockpit fire)
     pub crash_roll: f32, // spin rate while going down (rad/sec)
     pub crash_yaw: f32,
     pub crash_pitch: f32, // how hard the nose drops
@@ -149,6 +156,9 @@ impl Game {
             pitch: 0.0,
             roll: 0.0,
             speed: 0.0,
+            thrust: THRUST_CRUISE,
+            gload: 1.0,
+            stalling: false,
             enemies: Vec::new(),
             bullets: Vec::new(),
             missiles: Vec::new(),
@@ -170,6 +180,10 @@ impl Game {
             firing: false,
             airbrake: false,
             boost: false,
+            barrel_t: 0.0,
+            barrel_dir: 1.0,
+            barrel_roll: 0.0,
+            dizzy: 0.0,
             gun_heat: 0.0,
             gun_overheated: false,
             stick_x: 0.0,
@@ -197,6 +211,12 @@ impl Game {
 
     pub fn altitude(&self) -> f32 {
         self.pos.y
+    }
+
+    /// Total roll the world camera should bank by: the flight bank plus any
+    /// in-progress barrel-roll spin.
+    pub fn view_roll(&self) -> f32 {
+        self.roll + self.barrel_roll
     }
 
     /// Air density as a fraction of sea level (1.0 at the deck, thinning upward).
@@ -334,12 +354,8 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
     let rho = (g.air_density() * g.wx.density_mult()).clamp(DENSITY_MIN, 1.0);
     let norm_rho = ((rho - DENSITY_MIN) / (1.0 - DENSITY_MIN)).clamp(0.0, 1.0);
     let mut turn_fac = TURN_ALT_FLOOR + (1.0 - TURN_ALT_FLOOR) * norm_rho;
-    let mut thrust_fac = THRUST_ALT_FLOOR + (1.0 - THRUST_ALT_FLOOR) * norm_rho;
-    // A flamed-out engine makes no thrust — only a windmilling trickle — so speed
-    // bleeds off and you sink until you've dived low enough to relight.
-    if g.flameout {
-        thrust_fac = 0.04;
-    }
+    // (Thrust falloff with altitude is handled directly in the energy model below;
+    // a flameout zeroes the commanded thrust there.)
     let sos = g.sound_speed();
     let mach = g.speed / sos;
     let stall = g.stall_speed();
@@ -387,25 +403,57 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
     let pitch_in = pitch_in.clamp(-1.0, 1.0) * if INVERT_PITCH { -1.0 } else { 1.0 };
 
     // Passed out from hypoxia: hands off the controls entirely.
-    let (roll_in, pitch_in) = if g.blacked_out { (0.0, 0.0) } else { (roll_in, pitch_in) };
+    let (roll_in, pitch_in) = if g.blacked_out {
+        (0.0, 0.0)
+    } else {
+        (roll_in, pitch_in)
+    };
 
     // Cockpit stick reflects the command: lateral = bank, + pitch = pulled back.
     g.stick_x = roll_in;
     g.stick_y = pitch_in;
 
-    // Battle-damage + hypoxia control authority.
+    // --- Barrel roll (dodge) --------------------------------------------------
+    // Q / D-pad-left snaps a roll to the left, E / D-pad-right to the right. One
+    // full 360° aileron roll ducks incoming rounds (i-frames while barrel_t > 0),
+    // but each roll piles on disorientation that swims the view and dulls the
+    // controls; it only bleeds off while you fly straight.
+    let roll_left = is_key_pressed(KeyCode::Q) || pad.pressed(Btn::Left);
+    let roll_right = is_key_pressed(KeyCode::E) || pad.pressed(Btn::Right);
+    if g.barrel_t <= 0.0 && !g.blacked_out && (roll_left || roll_right) {
+        g.barrel_t = BARREL_ROLL_SECS;
+        g.barrel_dir = if roll_right { 1.0 } else { -1.0 };
+        g.dizzy = (g.dizzy + BARREL_DIZZY_ADD).min(1.0);
+    }
+    if g.barrel_t > 0.0 {
+        g.barrel_t -= dt;
+        g.barrel_roll += g.barrel_dir * (std::f32::consts::TAU / BARREL_ROLL_SECS) * dt;
+        if g.barrel_t <= 0.0 {
+            g.barrel_t = 0.0;
+            g.barrel_roll = 0.0; // snap back to level once the roll completes
+        }
+    }
+    g.dizzy = (g.dizzy - DIZZY_DECAY * dt).max(0.0);
+
+    // Battle-damage + hypoxia + disorientation control authority.
     let wing_dmg = g.dmg.left_wing.max(g.dmg.right_wing);
     let roll_auth = 1.0 - WING_ROLL_LOSS * wing_dmg;
     let pitch_auth = 1.0 - TAIL_PITCH_LOSS * g.dmg.tail;
     let yaw_auth = 1.0 - TAIL_YAW_LOSS * g.dmg.tail;
-    let pilot_auth = (1.0 - PILOT_SENS_LOSS * g.dmg.pilot) * (1.0 - HYPOXIA_AUTH_LOSS * g.hypoxia);
+    let pilot_auth = (1.0 - PILOT_SENS_LOSS * g.dmg.pilot)
+        * (1.0 - HYPOXIA_AUTH_LOSS * g.hypoxia)
+        * (1.0 - DIZZY_CTRL_LOSS * g.dizzy);
 
     // Roll the wings toward a held bank angle in the input direction, auto-levelling
     // (more gently) when hands-off. Banking right holds the jet banked right until you
     // centre the stick; limited to BANK_LIMIT.
     // (Negative so the jet banks INTO the turn — left stick drops the left wing.)
     let target_bank = -roll_in * BANK_LIMIT;
-    let bank_rate = if roll_in.abs() < 0.01 { ROLL_LEVEL } else { ROLL_RATE };
+    let bank_rate = if roll_in.abs() < 0.01 {
+        ROLL_LEVEL
+    } else {
+        ROLL_RATE
+    };
     g.roll = approach(g.roll, target_bank, bank_rate * roll_auth * pilot_auth * dt);
     // A damaged wing drags you into an unwanted bank you must fight.
     g.roll += (g.dmg.right_wing - g.dmg.left_wing) * ROLL_BIAS_K * dt;
@@ -420,7 +468,11 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
 
     // Pitch: a pull's vertical component climbs (less as you bank away from level);
     // pushing forward always dives, bank or no bank.
-    let climb = if pitch_in >= 0.0 { pitch_in * bank.cos() } else { pitch_in };
+    let climb = if pitch_in >= 0.0 {
+        pitch_in * bank.cos()
+    } else {
+        pitch_in
+    };
     g.pitch += climb * PITCH_RATE * g.sensitivity * turn_fac * pitch_auth * pilot_auth * dt;
 
     // A shot-up stabilizer makes the nose hunt in yaw and porpoise in pitch.
@@ -453,30 +505,69 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
     g.airbrake = brake;
     g.boost = boost;
 
-    // Airspeed: diving builds speed, climbing bleeds it, dragging toward the
-    // commanded throttle/brake setting — a damaged engine loses thrust, and so
-    // does thin air up high.
+    // === Energy airspeed: thrust vs drag vs gravity ===========================
+    // Speed is the running balance of engine thrust, aerodynamic drag (climbing
+    // with V², spiking near the Mach limit, and growing when you pull g or pop the
+    // boards) and gravity along the flight path. A natural top speed falls out of
+    // thrust = drag; hard turns bleed energy, climbs cost speed, dives pay it back.
     let eng = 1.0 - g.dmg.engine * ENGINE_SPEED_LOSS;
-    g.speed += -g.pitch * DIVE_ACCEL * dt;
-    let (spd_target, spd_rate) = if brake {
-        (AIRBRAKE_TARGET, AIRBRAKE_DECEL)
-    } else if boost {
-        (THROTTLE_TARGET, THROTTLE_ACCEL)
+
+    // Load factor (g's). What you *command* with the stick (lateral turn + back
+    // pull) is capped by the airframe's structural limit — but the wing can only
+    // actually deliver as much g as there is lift for at the current speed
+    // (n_lift ≈ (V / stall)²). You stall when you demand more than that, or when
+    // you're simply below the 1-g stall speed.
+    let pull = pitch_in; // + pull (positive g), − push (negative g)
+    let n_cmd = (1.0 + TURN_G_GAIN * (roll_in.abs() + pull.max(0.0))).min(G_MAX);
+    let n_lift = (g.speed / stall).powi(2).max(1.0); // most g the wing can pull now
+    let n = n_cmd.min(n_lift); // g actually sustained
+    let n_signed = if pull < 0.0 {
+        (1.0 + TURN_G_GAIN * pull).max(-G_MAX)
     } else {
-        (CRUISE_SPEED, THROTTLE_IDLE_ACCEL)
+        n
     };
-    // A dead (flamed-out) engine lets the speed bleed well below the normal floor,
-    // so you slow toward a stall and sink until you relight down in thicker air.
-    let speed_floor = if g.flameout { SPEED_MIN * eng * 0.3 } else { SPEED_MIN * eng * 0.7 };
-    g.speed = approach(g.speed, spd_target * eng * thrust_fac, spd_rate * dt).clamp(speed_floor, SPEED_MAX * eng);
+    g.gload = approach(g.gload, n_signed, 10.0 * dt);
+
+    // Stall when you can't make the speed the commanded g demands (√n · stall).
+    let stall_need = stall * n_cmd.max(1.0).sqrt();
+    let stall_deficit = (stall_need - g.speed).max(0.0);
+    g.stalling = stall_deficit > 0.0;
+
+    // Commanded thrust from the throttle, with the VK-1 spooling toward it (lag).
+    let thrust_cmd = if g.flameout {
+        THRUST_IDLE * 0.1 // windmilling only
+    } else if brake {
+        THRUST_IDLE
+    } else if boost {
+        THRUST_MAX
+    } else {
+        THRUST_CRUISE
+    };
+    g.thrust = approach(g.thrust, thrust_cmd, SPOOL_RATE * dt);
+    let accel_thrust = g.thrust * eng * (0.35 + 0.65 * norm_rho); // jet thrust falls in thin air
+
+    // Drag (km/h per sec).
+    let vref = (g.speed / DRAG_REF_V).max(0.05);
+    let mut drag = DRAG_K * rho * vref * vref; // parasite ~ rho·V²
+    if mach > MACH_BUFFET {
+        // Compressibility / wave drag climbs steeply toward the Mach limit.
+        let md = ((mach - MACH_BUFFET) / (MACH_LIMIT - MACH_BUFFET).max(0.01)).max(0.0);
+        drag += WAVE_DRAG * md * md;
+    }
+    drag += INDUCED_K * n * n / (rho * vref.max(0.3)); // induced drag: turning/pulling scrubs energy
+    if brake {
+        drag += AIRBRAKE_DRAG * rho;
+    }
+
+    // Gravity along the flight path: climbing (nose up) bleeds speed, diving builds it.
+    let accel_grav = -G_ACCEL * g.pitch.sin();
+
+    g.speed += (accel_thrust - drag + accel_grav) * dt;
+    g.speed = g.speed.clamp(SPEED_HARD_MIN, SPEED_MAX * eng);
+
     // Air brakes bite the airstream — the whole airframe judders while they're out.
     if brake {
         g.shake = (g.shake + AIRBRAKE_BUFFET * 6.0 * dt).min(SHAKE_MAX * 0.6);
-    }
-    // Compressibility drag: you can't push past the altitude's Mach limit.
-    let mach_limit_speed = MACH_LIMIT * sos;
-    if g.speed > mach_limit_speed {
-        g.speed -= (g.speed - mach_limit_speed) * 2.0 * dt;
     }
 
     // Fly the jet forward through the world, with altitude-aware vertical motion.
@@ -496,12 +587,14 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
         // Service ceiling: powered climb withers above it, fading to nothing by the
         // climb ceiling (a zoom climb can still creep higher, into the danger zone).
         if dy > 0.0 && g.pos.y > SERVICE_CEILING {
-            let over = ((g.pos.y - SERVICE_CEILING) / (CLIMB_CEILING - SERVICE_CEILING)).clamp(0.0, 1.0);
+            let over =
+                ((g.pos.y - SERVICE_CEILING) / (CLIMB_CEILING - SERVICE_CEILING)).clamp(0.0, 1.0);
             dy *= 1.0 - over;
         }
-        // Stall: too slow to hold the air up, so you sink.
-        if g.speed < stall {
-            dy -= (stall - g.speed) / stall * STALL_SINK * SPEED_TO_UNITS * sdt;
+        // Stall: too slow (for the g you're pulling) to hold the air up, so you sink,
+        // the more so the deeper into the stall you are.
+        if stall_deficit > 0.0 {
+            dy -= (stall_deficit / stall_need) * STALL_SINK * SPEED_TO_UNITS * sdt;
         }
         g.pos.y += dy;
     }
@@ -514,6 +607,14 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
         } else {
             g.pos.y = GROUND_Y;
             end_run(g, "SLAMMED INTO THE ICE");
+        }
+    }
+    // Fly into a berg or ice structure while down among them and you pile straight
+    // into it (only matters low, since you clear them all at altitude).
+    if g.phase == Phase::Flying {
+        if let Some(reason) = crate::terrain::struck_feature(&g.icebergs, g.pos) {
+            g.pos.y = g.pos.y.max(GROUND_Y);
+            end_run(g, reason);
         }
     }
     // Absolute altitude cap (you'll flame out and black out long before this).
@@ -550,7 +651,8 @@ pub fn update(g: &mut Game, dt: f32, pad: &PadState) {
         g.gun_overheated = false;
     }
     // Missiles: M, or the left trigger / Triangle on the pad.
-    let fire_missile = is_key_pressed(KeyCode::M) || pad.pressed(Btn::L2) || pad.pressed(Btn::Triangle);
+    let fire_missile =
+        is_key_pressed(KeyCode::M) || pad.pressed(Btn::L2) || pad.pressed(Btn::Triangle);
     if fire_missile && g.ammo_missiles > 0 {
         if let Some(dir) = lock_target(g, fwd) {
             g.ammo_missiles -= 1;
@@ -817,7 +919,7 @@ fn lock_target(g: &Game, fwd: Vec3) -> Option<Vec3> {
         if dir.dot(fwd) < 0.3 {
             continue; // not ahead of us
         }
-        if best.map_or(true, |(d, _)| dist < d) {
+        if best.is_none_or(|(d, _)| dist < d) {
             best = Some((dist, dir));
         }
     }
@@ -840,7 +942,7 @@ fn update_missiles(g: &mut Game, dt: f32) {
                 continue;
             }
             let d = (e.pos - m.pos).length();
-            if target.map_or(true, |(bd, _)| d < bd) {
+            if target.is_none_or(|(bd, _)| d < bd) {
                 target = Some((d, i));
             }
         }
@@ -906,6 +1008,7 @@ fn player_axes(fwd: Vec3, roll: f32) -> (Vec3, Vec3) {
 /// Advance enemy tracers; apply damage when one reaches the player.
 fn update_bullets(g: &mut Game, dt: f32) {
     let php = g.pos;
+    let dodging = g.barrel_t > 0.0; // i-frames from an in-progress barrel roll
     let mut struck = false;
     g.bullets.retain_mut(|b| {
         b.pos += b.vel * dt;
@@ -914,8 +1017,12 @@ fn update_bullets(g: &mut Game, dt: f32) {
             return false;
         }
         if (php - b.pos).length() < BULLET_HIT_DIST {
-            struck = true; // consume the tracer either way
-            return false;
+            // Mid-barrel-roll you snap out of the round's path — it whistles past
+            // harmlessly instead of striking home.
+            if !dodging {
+                struck = true;
+            }
+            return false; // consume the tracer either way (dodged or hit)
         }
         true
     });
@@ -940,7 +1047,14 @@ fn end_run(g: &mut Game, reason: &'static str) {
     }
 }
 
-fn update_enemies(g: &mut Game, dt: f32, fwd: Vec3, r_ax: Vec3, u_ax: Vec3, player_vel: Vec3) -> Vec<Bullet> {
+fn update_enemies(
+    g: &mut Game,
+    dt: f32,
+    fwd: Vec3,
+    r_ax: Vec3,
+    u_ax: Vec3,
+    player_vel: Vec3,
+) -> Vec<Bullet> {
     let player_pos = g.pos;
     let mut collided = false;
     let mut new_bullets: Vec<Bullet> = Vec::new();
@@ -1040,7 +1154,11 @@ fn update_enemies(g: &mut Game, dt: f32, fwd: Vec3, r_ax: Vec3, u_ax: Vec3, play
         // at you and you're in range. It cannot fire while extending or turning
         // around after a pass — it has to earn another shot.
         e.fire_cd -= dt;
-        if e.state == AiState::Ingress && nose_on > ENEMY_FIRE_CONE && dist < ENEMY_FIRE_RANGE && e.fire_cd <= 0.0 {
+        if e.state == AiState::Ingress
+            && nose_on > ENEMY_FIRE_CONE
+            && dist < ENEMY_FIRE_RANGE
+            && e.fire_cd <= 0.0
+        {
             let lead = dist / BULLET_SPEED;
             let aim = player_pos + player_vel * lead;
             let dir = (aim - e.pos).try_normalize().unwrap_or(fwd);
@@ -1064,14 +1182,16 @@ fn update_enemies(g: &mut Game, dt: f32, fwd: Vec3, r_ax: Vec3, u_ax: Vec3, play
         // off. While it's extending or turning back we let it run, so it can come
         // around for another pass instead of popping a fresh jet in front of you.
         let ahead = (e.pos - player_pos).dot(fwd);
-        if ahead < -DESPAWN_BEHIND && dist > ENEMY_EXTEND_DIST * 1.7 && e.state != AiState::Reposition {
+        if ahead < -DESPAWN_BEHIND
+            && dist > ENEMY_EXTEND_DIST * 1.7
+            && e.state != AiState::Reposition
+        {
             *e = Enemy::spawn(player_pos, fwd);
         }
     }
 
     // Drop jets whose death throes have finished — they're cleared from the round.
-    g.enemies
-        .retain(|e| e.exploding.map_or(true, |t| t <= 0.6));
+    g.enemies.retain(|e| e.exploding.is_none_or(|t| t <= 0.6));
 
     if collided {
         end_run(g, "MIDAIR COLLISION");

@@ -2,7 +2,12 @@
 name = "redoubt"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.87"
 description = "A 2-D first-person cockpit fighter: command a MiG-15 over the Arctic."
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["game", "flight-simulator", "macroquad", "pixel-art", "arcade"]
+categories = ["games"]
 
 [dependencies]
 macroquad = "0.4"

@@ -97,13 +97,21 @@ async fn main() {
 
         match screen {
             Screen::Menu => {
-                if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) || ps.pressed(Btn::Down) {
+                if is_key_pressed(KeyCode::Down)
+                    || is_key_pressed(KeyCode::S)
+                    || ps.pressed(Btn::Down)
+                {
                     sel = (sel + 1) % menu::ITEMS.len();
                 }
-                if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || ps.pressed(Btn::Up) {
+                if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || ps.pressed(Btn::Up)
+                {
                     sel = (sel + menu::ITEMS.len() - 1) % menu::ITEMS.len();
                 }
-                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || ps.pressed(Btn::Cross) || ps.pressed(Btn::Start) {
+                if is_key_pressed(KeyCode::Enter)
+                    || is_key_pressed(KeyCode::Space)
+                    || ps.pressed(Btn::Cross)
+                    || ps.pressed(Btn::Start)
+                {
                     match sel {
                         0 => {
                             g = game::Game::new();
@@ -160,7 +168,7 @@ async fn main() {
             }
             Screen::Play => {
                 // ---- Pass 1: the rolling world ----
-                world_cam.rotation = g.roll.to_degrees();
+                world_cam.rotation = g.view_roll().to_degrees();
                 world_cam.target = vec2(RW * 0.5 + shx, RH * 0.5 + shy);
                 set_camera(&world_cam);
                 world::draw_world(&g);
@@ -182,14 +190,29 @@ async fn main() {
                     menu::text_center("SEVEROMORSK - SCRAMBLE", 50.0 * PX, 1.0 * PX, palette::GOLD);
                 }
                 if get_time() < sens_toast_until {
-                    hud::text_center(&format!("SENSITIVITY {:.1}", sensitivity), 90.0 * PX, 10.0 * PX, palette::HUD_INK);
+                    hud::text_center(
+                        &format!("SENSITIVITY {:.1}", sensitivity),
+                        90.0 * PX,
+                        10.0 * PX,
+                        palette::HUD_INK,
+                    );
                 }
                 if g.over {
                     // Dark banner so the text reads over the fire or the water.
                     draw_rectangle(0.0, 88.0, RW, 64.0, Color::new(0.0, 0.0, 0.0, 0.66));
                     hud::text_center(g.reason, 104.0, 16.0, palette::TEXT_ALERT);
-                    hud::text_center(&format!("SCORE {}", g.score), 124.0, 12.0, palette::TEXT_BRIGHT);
-                    hud::text_center("PRESS R TO SCRAMBLE  -  ESC FOR MENU", 142.0, 8.0, palette::HUD_INK);
+                    hud::text_center(
+                        &format!("SCORE {}", g.score),
+                        124.0,
+                        12.0,
+                        palette::TEXT_BRIGHT,
+                    );
+                    hud::text_center(
+                        "PRESS R TO SCRAMBLE  -  ESC FOR MENU",
+                        142.0,
+                        8.0,
+                        palette::HUD_INK,
+                    );
                 }
             }
         }
@@ -197,13 +220,18 @@ async fn main() {
         // ---- Blit the buffer to the window, integer-scaled and letterboxed ----
         set_default_camera();
         clear_background(BLACK);
-        let scale = (screen_width() / RW).min(screen_height() / RH).floor().max(1.0);
+        let scale = (screen_width() / RW)
+            .min(screen_height() / RH)
+            .floor()
+            .max(1.0);
         let dw = RW * scale;
         let dh = RH * scale;
+        let ox = (screen_width() - dw) * 0.5;
+        let oy = (screen_height() - dh) * 0.5;
         draw_texture_ex(
             &target.texture,
-            (screen_width() - dw) * 0.5,
-            (screen_height() - dh) * 0.5,
+            ox,
+            oy,
             WHITE,
             DrawTextureParams {
                 dest_size: Some(vec2(dw, dh)),
@@ -211,6 +239,35 @@ async fn main() {
                 ..Default::default()
             },
         );
+
+        // Disorientation from over-using the barrel roll: swimming, doubled,
+        // blurred vision. Lay translucent copies of the frame over itself, each
+        // swayed a little way off on a lazy wobble — the more dizzy, the more they
+        // smear apart and the stronger they read.
+        if matches!(screen, Screen::Play) && g.dizzy > 0.02 {
+            let t = get_time() as f32;
+            let d = g.dizzy;
+            let amp = d * 7.0 * scale; // how far the ghosts swim, in screen pixels
+            let ghosts = [
+                (t * 2.1, t * 1.7, 0.33),
+                (t * 1.3 + 2.0, t * 2.6 + 1.0, 0.26),
+            ];
+            for (px, py, a) in ghosts {
+                let gx = ox + px.sin() * amp;
+                let gy = oy + py.cos() * amp;
+                draw_texture_ex(
+                    &target.texture,
+                    gx,
+                    gy,
+                    Color::new(1.0, 1.0, 1.0, a * d),
+                    DrawTextureParams {
+                        dest_size: Some(vec2(dw, dh)),
+                        flip_y: true,
+                        ..Default::default()
+                    },
+                );
+            }
+        }
 
         // CRT pass over the composited image: fine scanlines and a soft vignette —
         // a period-display look, and a deliberately fill-heavy final pass.

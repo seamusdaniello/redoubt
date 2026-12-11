@@ -143,8 +143,18 @@ pub fn draw_explosion(x: f32, y: f32, r: f32, t: f32) {
     for k in 0..8u32 {
         let a = k as f32 * 0.785;
         let dd = r * (0.6 + f * 3.0);
-        let col = if k % 2 == 0 { pal::EXP_OUTER } else { pal::JET_DARK };
-        draw_rectangle(x + a.cos() * dd - PX, y + a.sin() * dd + f * r - PX, 2.0 * PX, 2.0 * PX, col);
+        let col = if k % 2 == 0 {
+            pal::EXP_OUTER
+        } else {
+            pal::JET_DARK
+        };
+        draw_rectangle(
+            x + a.cos() * dd - PX,
+            y + a.sin() * dd + f * r - PX,
+            2.0 * PX,
+            2.0 * PX,
+            col,
+        );
     }
 }
 
@@ -158,8 +168,18 @@ fn draw_enemy_smoke(g: &Game, pos: Vec3, fwd: Vec3, sev: f32) {
         if let Some((px, py, pr)) = project(wp - g.pos, g.yaw, g.pitch) {
             let s = (pr * 2.0 / ENEMY_RADIUS * (1.0 + k as f32 * 0.3)).max(PX);
             let a = (1.0 - k as f32 / 5.0) * 0.4 * sev;
-            let c = if k % 2 == 0 { pal::SMOKE_DARK } else { pal::SMOKE_LIGHT };
-            draw_rectangle(px - s * 0.5, py - s * 0.5, s, s, Color::new(c.r, c.g, c.b, a));
+            let c = if k % 2 == 0 {
+                pal::SMOKE_DARK
+            } else {
+                pal::SMOKE_LIGHT
+            };
+            draw_rectangle(
+                px - s * 0.5,
+                py - s * 0.5,
+                s,
+                s,
+                Color::new(c.r, c.g, c.b, a),
+            );
         }
     }
 }
@@ -213,23 +233,41 @@ pub fn draw_enemies(g: &Game) {
 
         // Blinking red/green wingtip navigation lights after dark.
         if night > 0.3 {
-            let a = (night.min(1.0)) * if (get_time() * 1.5) as i32 % 2 == 0 { 1.0 } else { 0.25 };
+            let a = (night.min(1.0))
+                * if (get_time() * 1.5) as i32 % 2 == 0 {
+                    1.0
+                } else {
+                    0.25
+                };
             let off = (max_dim * cell * 0.5).max(4.0 * PX);
             let ls = 1.4 * PX;
             draw_rectangle(sx - off, sy, ls, ls, Color::new(1.0, 0.2, 0.2, a)); // port = red
-            draw_rectangle(sx + off - ls, sy, ls, ls, Color::new(0.2, 1.0, 0.3, a)); // stbd = green
+            draw_rectangle(sx + off - ls, sy, ls, ls, Color::new(0.2, 1.0, 0.3, a));
+            // stbd = green
         }
 
         // Muzzle flash when it shoots.
         if e.flash > 0.0 {
-            draw_rectangle(sx - 2.0 * PX, sy - 2.0 * PX, 4.0 * PX, 4.0 * PX, pal::MUZZLE);
+            draw_rectangle(
+                sx - 2.0 * PX,
+                sy - 2.0 * PX,
+                4.0 * PX,
+                4.0 * PX,
+                pal::MUZZLE,
+            );
         }
         // Sparks when your rounds strike it.
         if e.spark > 0.0 {
             let rr = cell * 4.0;
             for k in 0..5u32 {
                 let a = k as f32 * 1.3;
-                draw_rectangle(sx + a.cos() * rr, sy + a.sin() * rr, 1.5 * PX, 1.5 * PX, pal::EXP_CORE);
+                draw_rectangle(
+                    sx + a.cos() * rr,
+                    sy + a.sin() * rr,
+                    1.5 * PX,
+                    1.5 * PX,
+                    pal::EXP_CORE,
+                );
             }
         }
 
@@ -267,7 +305,7 @@ pub fn draw_lock(g: &Game) {
         if rel.normalize_or_zero().dot(fwd) < 0.3 {
             continue;
         }
-        if best.map_or(true, |(d, _)| dist < d) {
+        if best.is_none_or(|(d, _)| dist < d) {
             best = Some((dist, i));
         }
     }
